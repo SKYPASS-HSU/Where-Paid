@@ -14,6 +14,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -66,6 +68,8 @@ import com.wherepaid.app.core.notification.NotificationPaymentSource
 import com.wherepaid.app.feature.map.candidate.CandidatePickerRoute
 import com.wherepaid.app.feature.map.home.MapBannerKind
 import com.wherepaid.app.feature.map.home.MapHomeRoute
+import com.wherepaid.app.feature.map.home.KakaoMapSurface
+import com.wherepaid.app.feature.map.home.rememberKakaoMapHolder
 import com.wherepaid.app.feature.map.home.MapSignals
 import com.wherepaid.app.feature.onboarding.OnboardingScreen
 import com.wherepaid.app.feature.placecheck.PlaceCheckRoute
@@ -126,6 +130,8 @@ private fun WherePaidNav(container: AppContainer) {
     var candidateSheetFor by rememberSaveable { mutableStateOf<String?>(null) }
     // 데이터 초기화는 탭을 옮겨도 끝까지 하도록 탭 화면이 아니라 내비게이션 쪽 코루틴에서 돌린다.
     val scope = rememberCoroutineScope()
+    // 지도 엔진은 탭보다 오래 산다: 장소 확인 ↔ 지도를 오갈 때 지도가 처음부터 다시 뜨지 않게.
+    val mapHolder = rememberKakaoMapHolder()
 
     Scaffold(
         // 화면이 상태 바 영역을 직접 다룬다 (지도는 상태 바 밑까지 그린다).
@@ -141,10 +147,17 @@ private fun WherePaidNav(container: AppContainer) {
         },
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
+            // 지도는 화면들 뒤에 한 번만 놓고 지도 탭에서만 보인다 (탭을 오가도 다시 뜨지 않게)
+            KakaoMapSurface(mapHolder, Modifier.fillMaxSize().padding(innerPadding))
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
                 modifier = Modifier.padding(innerPadding),
+                // 화면을 바로 바꾼다. 기본 페이드(0.7초)는 카카오맵(GL 화면)에 먹지 않아서 지도와 다음 화면이 겹쳐 보였다.
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
             ) {
                 composable(Routes.ONBOARDING) {
                     OnboardingScreen(onStart = {
@@ -185,6 +198,7 @@ private fun WherePaidNav(container: AppContainer) {
                                 MapBannerKind.Offline -> Unit
                             }
                         },
+                        mapHolder = mapHolder,
                     )
                 }
                 composable(Routes.PLACE_CHECK) {
