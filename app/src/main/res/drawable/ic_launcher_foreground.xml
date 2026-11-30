@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    앱 아이콘 앞면 (적응형 아이콘, 108dp 캔버스·가운데 66dp 안전 영역).
+    주황 지도 핀(#FF5A36, 디자인 시스템 primary) 안에 흰 원과 주황 ₩. 하늘이 준 icon_192.png를 벡터로 옮겼다.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 핀: 위는 원, 아래는 끝으로 모이는 곡선 -->
+    <path
+        android:fillColor="#FF5A36"
+        android:pathData="M35.80,47.20 A18.20,18.20 0 1,1 72.20,47.20 C72.20,63.58 60.37,71.77 54.00,77.00 C47.63,71.77 35.80,63.58 35.80,47.20 Z" />
+
+    <!-- 흰 원 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42.60,47.20 A11.4,11.4 0 1,1 65.40,47.20 A11.4,11.4 0 1,1 42.60,47.20 Z" />
+
+    <!-- ₩: W 한 획 + 가로줄 두 개 -->
+    <path
+        android:strokeColor="#FF5A36"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M48.20,41.90 L51.00,52.50 L54.00,44.00 L57.00,52.50 L59.80,41.90" />
+    <path
+        android:strokeColor="#FF5A36"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:pathData="M46.80,46.30 L61.20,46.30 M46.80,49.20 L61.20,49.20" />
+</vector>
