@@ -2,10 +2,14 @@ package com.wherepaid.app.feature.onboarding
 
 import android.content.Intent
 
-/** S-01 권한 네 가지. 순서가 화면 순서다 (시안 4:2). */
+/**
+ * S-01 권한 다섯 가지. 순서가 화면 순서다 (시안 4:2에 [Battery]를 더했다).
+ * [Battery]는 시안 밖 추가: 삼성 등은 오래 안 쓴 앱을 재워서 결제 알림을 놓치거나 위치를 늦게 잰다.
+ */
 enum class PermissionKind(val title: String, val description: String) {
     NotificationAccess("알림 접근", "토스 결제 알림을 읽어서 자동으로\n기록해요"),
     Location("위치 · 항상 허용", "결제한 순간의 위치로 가게를\n찾아요"),
+    Battery("배터리 사용 제한 해제", "앱이 잠들지 않아야 결제 알림을\n놓치지 않아요"),
     PostNotifications("알림 표시", "장소 확인과 리포트 도착을\n알려 드려요"),
     TossCardAlerts("토스 카드 알림", "토스 > 카드 알림 받기에서\n켜 주세요"),
 }
@@ -33,6 +37,8 @@ data class PermissionSnapshot(
     val notificationAccess: Boolean,
     val locationAlways: Boolean,
     val postNotifications: Boolean,
+    /** 이 앱이 배터리 최적화에서 빠져 있음 (PowerManager.isIgnoringBatteryOptimizations). */
+    val batteryUnrestricted: Boolean = false,
 )
 
 /**
@@ -47,6 +53,7 @@ fun toOnboardingUiState(snapshot: PermissionSnapshot, locationDenied: Boolean, t
             locationDenied -> PermissionStatus.Denied
             else -> PermissionStatus.Pending
         }
+        PermissionKind.Battery -> granted(snapshot.batteryUnrestricted)
         PermissionKind.PostNotifications -> granted(snapshot.postNotifications)
         PermissionKind.TossCardAlerts -> granted(tossOpened)
     }

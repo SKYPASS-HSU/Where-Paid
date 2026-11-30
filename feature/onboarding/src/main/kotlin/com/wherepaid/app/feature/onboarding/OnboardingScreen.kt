@@ -6,7 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.annotation.SuppressLint
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -51,7 +54,7 @@ import com.wherepaid.app.core.designsystem.theme.WherePaidShapes
 import com.wherepaid.app.core.designsystem.theme.WherePaidTheme
 
 /**
- * S-01 온보딩 (첫 실행에만). 권한 네 가지를 차례로 켠다 (인계 문서 §4 요청 순서).
+ * S-01 온보딩 (첫 실행에만). 권한 다섯 가지를 차례로 켠다 (인계 문서 §4 요청 순서 + 배터리 사용 제한 해제).
  *
  * 저장소가 없고 상태는 권한 확인 결과뿐이라 ViewModel 없이 여기서 계산한다 ([toOnboardingUiState]는 순수 함수).
  * 설정 화면에서 돌아오면(ON_RESUME) 다시 확인한다.
@@ -75,6 +78,7 @@ fun OnboardingRoute(permissions: OnboardingPermissions, onStart: () -> Unit, mod
             notificationAccess = permissions.hasNotificationAccess(),
             locationAlways = permissions.isLocationAlwaysAllowed(),
             postNotifications = hasPostNotifications(context),
+            batteryUnrestricted = isBatteryUnrestricted(context),
         )
     }
     fun recheck() {
@@ -111,6 +115,7 @@ fun OnboardingRoute(permissions: OnboardingPermissions, onStart: () -> Unit, mod
                             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                         )
                     }
+                PermissionKind.Battery -> context.requestBatteryUnrestricted()
                 PermissionKind.PostNotifications ->
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         postNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -157,7 +162,7 @@ fun OnboardingScreen(
                 Spacer(Modifier.height(8.dp))
             }
             Text("결제하면 알아서\n지도에 찍어드려요", style = type.headline26, color = colors.textPrimary)
-            Text("네 가지만 켜 두면 끝이에요", style = type.body15, color = colors.textSecondary)
+            Text("다섯 가지만 켜 두면 끝이에요", style = type.body15, color = colors.textSecondary)
             Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 state.steps.forEach { step ->
                     if (step.status == PermissionStatus.Denied) {
@@ -269,6 +274,20 @@ private fun DeniedCard(step: PermissionStep, onRetry: () -> Unit, onLater: () ->
 private fun hasPostNotifications(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+private fun isBatteryUnrestricted(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+/**
+ * 이 앱만 배터리 최적화에서 빼 달라는 시스템 창. 못 띄우면 배터리 최적화 목록 화면, 그것도 없으면 앱 설정.
+ * 돌아오면(ON_RESUME) 다시 확인해서 허용됨으로 바뀐다.
+ */
+@SuppressLint("BatteryLife") // Play 스토어에 올리지 않는 시연용 앱이라 시스템 창으로 바로 묻는다.
+private fun Context.requestBatteryUnrestricted() {
+    if (startSafely(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))) return
+    if (startSafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) return
+    startSafely(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+}
 
 private const val TOSS_PACKAGE = "viva.republica.toss"
 
