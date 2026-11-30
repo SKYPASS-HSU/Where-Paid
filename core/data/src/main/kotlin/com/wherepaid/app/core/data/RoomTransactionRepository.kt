@@ -73,7 +73,7 @@ internal class RoomTransactionRepository(private val db: WherePaidDatabase) : Tr
         place: Place?,
         candidates: List<Place>,
         unmatchedReason: UnmatchedReason?,
-    ) = modify(id) { it.copy(status = status, place = place, candidates = candidates, unmatchedReason = unmatchedReason) }
+    ) = modify(id) { PlaceTransitions.applyMatch(it, status, place, candidates, unmatchedReason) }
 
     override suspend fun pendingSearch(): List<Transaction> =
         transactions.getByStatus(listOf(PlaceStatus.PENDING_SEARCH.name)).map { it.toModel() }
