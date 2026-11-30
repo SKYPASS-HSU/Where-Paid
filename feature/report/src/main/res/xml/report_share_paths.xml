@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S-09 공유 카드 이미지. 앱 캐시의 share/ 폴더만 다른 앱에 연다. -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>
