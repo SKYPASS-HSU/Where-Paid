@@ -1,6 +1,10 @@
 package com.wherepaid.app.feature.map.home
 
+import com.wherepaid.app.core.model.LocationFailure
+import com.wherepaid.app.core.model.LocationResult
 import com.wherepaid.app.core.model.PlaceStatus
+import com.wherepaid.app.core.model.fake.FakeLocationProvider
+import com.wherepaid.app.core.model.fake.FakePlaceResolver
 import com.wherepaid.app.core.model.fake.FakeTransactionRepository
 import com.wherepaid.app.core.model.fake.SampleData
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +29,13 @@ import java.time.YearMonth
 class MapHomeTest {
     private val month = YearMonth.of(2026, 10)
     private val sample = SampleData.transactions(month)
+
+    private val location = FakeLocationProvider()
+    private val resolver = FakePlaceResolver()
+
+    private fun viewModel() = MapHomeViewModel(
+        FakeTransactionRepository(sample), MutableStateFlow(MapSignals()), location, resolver, currentMonth = { month },
+    )
 
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -91,7 +102,7 @@ class MapHomeTest {
 
     @Test
     fun `달을 바꾸면 그 달 결제로 다시 계산한다`() = runTest {
-        val vm = MapHomeViewModel(FakeTransactionRepository(sample), MutableStateFlow(MapSignals()), currentMonth = { month })
+        val vm = viewModel()
         val job = launch { vm.state.collect {} }
 
         assertFalse(vm.state.first { !it.loading }.isEmpty)
@@ -100,5 +111,74 @@ class MapHomeTest {
         assertTrue(previous.isEmpty)
         assertEquals(12, vm.selectableMonths.size)
         job.cancel()
+    }
+
+    @Test
+    fun `내 위치는 한 번 재서 점을 찍고 그곳으로 지도를 옮긴다`() = runTest {
+        val vm = viewModel()
+        val moves = mutableListOf<CameraMove>()
+        val job = launch { vm.camera.collect { moves += it } }
+
+        vm.locate()
+
+        val here = (location.result as LocationResult.Success).latLng
+        assertEquals(here, vm.tools.value.myLocation)
+        assertFalse(vm.tools.value.locating)
+        assertEquals(listOf(CameraMove(here, MapHomeViewModel.LOCATE_ZOOM)), moves)
+        assertTrue(vm.tools.value.markers.any { it is MapMarker.MyLocation })
+        job.cancel()
+    }
+
+    @Test
+    fun `위치를 못 받으면 지도는 그대로 두고 안내만`() = runTest {
+        location.result = LocationResult.Failure(LocationFailure.NO_PERMISSION)
+        val vm = viewModel()
+        val moves = mutableListOf<CameraMove>()
+        val messages = mutableListOf<String>()
+        val jobs = listOf(launch { vm.camera.collect { moves += it } }, launch { vm.messages.collect { messages += it } })
+
+        vm.locate()
+
+        assertNull(vm.tools.value.myLocation)
+        assertTrue(moves.isEmpty())
+        assertEquals(listOf(MapToolsRules.locateFailedMessage(LocationFailure.NO_PERMISSION)), messages)
+        jobs.forEach { it.cancel() }
+    }
+
+    @Test
+    fun `장소를 검색해 고르면 검색을 닫고 그곳으로 옮겨 표시한다`() = runTest {
+        val vm = viewModel()
+        val moves = mutableListOf<CameraMove>()
+        val job = launch { vm.camera.collect { moves += it } }
+        val target = SampleData.places.first()
+
+        vm.openSearch()
+        vm.changeQuery(target.name)
+        vm.search(near = null)
+        val search = vm.tools.value.search
+        assertEquals(SearchStatus.Done, search.status)
+        assertTrue(search.results.any { it.id == target.id })
+
+        vm.pick(target)
+        assertFalse(vm.tools.value.search.open)
+        assertEquals(target, vm.tools.value.searched)
+        assertEquals(CameraMove(target.latLng, MapHomeViewModel.SEARCH_ZOOM), moves.last())
+
+        vm.clearSearched()
+        assertTrue(vm.tools.value.markers.none { it is MapMarker.Searched })
+        job.cancel()
+    }
+
+    @Test
+    fun `인터넷이 없으면 검색 실패, 빈 검색어는 찾지 않는다`() = runTest {
+        val vm = viewModel()
+        vm.changeQuery("   ")
+        vm.search(near = null)
+        assertEquals(SearchStatus.Idle, vm.tools.value.search.status)
+
+        resolver.offline = true
+        vm.changeQuery("스타벅스")
+        vm.search(near = null)
+        assertEquals(SearchStatus.Failed, vm.tools.value.search.status)
     }
 }

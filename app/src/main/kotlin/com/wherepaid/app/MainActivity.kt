@@ -198,6 +198,8 @@ private fun WherePaidNav(container: AppContainer) {
                     MapHomeRoute(
                         repository = container.transactionRepository,
                         signals = signals,
+                        location = container.locationProvider,
+                        resolver = container.placeResolver,
                         onOpenCandidates = { candidateSheetFor = it },
                         onChangePlace = { navController.navigate(Routes.findPlace(it)) },
                         onOpenOnline = { month -> navController.navigate(Routes.online(month)) },

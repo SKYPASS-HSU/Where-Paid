@@ -59,6 +59,35 @@ class MapPinBitmaps(
         labelShadow = false,
     )
 
+    /** 내 위치 점: 파란 점 + 흰 테두리 + 옅은 파란 원. 지도 좌표가 점 가운데에 온다. */
+    fun myLocationDot(): PinBitmap {
+        val halo = px(MY_LOCATION_HALO_DP) / 2
+        val size = ceil(halo * 2 + px(2f)).toInt()
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val c = size / 2f
+        canvas.drawCircle(c, c, halo, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.myLocation.copy(alpha = 0.18f).toArgb() })
+        canvas.drawCircle(c, c, px(9f), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.background.toArgb()
+            setShadowLayer(px(2f), 0f, px(1f), android.graphics.Color.argb(46, 0, 0, 0))
+        })
+        canvas.drawCircle(c, c, px(6.5f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.myLocation.toArgb() })
+        return PinBitmap(bitmap, anchorY = 0.5f)
+    }
+
+    /** 장소 검색으로 고른 곳: 진한 원 + 아래 진한 이름표. 결제 핀(주황)과 구분된다. */
+    fun searchedPin(name: String): PinBitmap = pin(
+        diameterDp = SEARCHED_DIAMETER_DP,
+        fill = colors.inverseSurface,
+        border = colors.background,
+        centerText = "⌕",
+        centerStyle = type.pinMark,
+        label = name,
+        labelFill = colors.inverseSurface,
+        labelText = colors.onPrimary,
+        labelShadow = true,
+    )
+
     /**
      * 지역 이름표 (개발 참고 §4): 흰 알약(모서리 9, 약한 그림자) · 이름 11 SemiBold · 금액 11 Bold 진한 빨강.
      * "성동구 8.6만". 지도 좌표가 알약 가운데에 온다 ([PinBitmap.anchorY] = 0.5).
@@ -152,6 +181,8 @@ class MapPinBitmaps(
 
     companion object {
         const val AMBIGUOUS_DIAMETER_DP = 34f
+        const val SEARCHED_DIAMETER_DP = 30f
+        const val MY_LOCATION_HALO_DP = 44f
         const val LARGE_TEXT_MIN_DIAMETER_DP = 56f
     }
 }

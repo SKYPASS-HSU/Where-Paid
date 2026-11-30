@@ -43,6 +43,8 @@ fun SearchField(
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "매장 이름으로 찾기",
+    /** 입력칸 자체에 붙일 것 (예: 화면을 열 때 바로 입력하도록 FocusRequester). */
+    textFieldModifier: Modifier = Modifier,
 ) {
     val colors = WherePaidTheme.colors
     val type = WherePaidTheme.typography
@@ -66,7 +68,7 @@ fun SearchField(
                 cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = textFieldModifier.fillMaxWidth(),
             )
         }
         if (value.isNotEmpty()) {
