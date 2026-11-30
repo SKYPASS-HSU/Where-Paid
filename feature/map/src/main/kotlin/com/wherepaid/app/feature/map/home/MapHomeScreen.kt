@@ -115,6 +115,8 @@ fun MapHomeRoute(
         viewModel.messages.collect { Toast.makeText(toastContext, it, Toast.LENGTH_SHORT).show() }
     }
     BackHandler(enabled = tools.search.open, onBack = viewModel::closeSearch)
+    // 빈 상태 카드(60:7)를 ✕로 닫으면 그 달에는 다시 띄우지 않는다. 달을 바꾸면 다시 보인다.
+    var emptyCardClosed by rememberSaveable(state.month) { mutableStateOf(false) }
     var selectedPlaceId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // 줌 L1·L2 (개발 참고 §1): 줌 단계는 카메라 줌 레벨로만 정한다.
@@ -155,6 +157,8 @@ fun MapHomeRoute(
         onSearch = { viewModel.search(controller.center()) },
         onPickPlace = viewModel::pick,
         onClearSearched = viewModel::clearSearched,
+        emptyCardClosed = emptyCardClosed,
+        onCloseEmptyCard = { emptyCardClosed = true },
         modifier = modifier,
         map = { mapModifier ->
             KakaoMapLayer(
@@ -242,6 +246,9 @@ fun MapHomeScreen(
     onSearch: () -> Unit = {},
     onPickPlace: (Place) -> Unit = {},
     onClearSearched: () -> Unit = {},
+    /** 빈 상태 카드를 ✕로 닫았음 (지도를 가리지 않게). */
+    emptyCardClosed: Boolean = false,
+    onCloseEmptyCard: () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
         map(Modifier.fillMaxSize())
@@ -272,8 +279,13 @@ fun MapHomeScreen(
             LocateButton(tools.locating, onLocate, Modifier.align(Alignment.End))
         }
 
-        if (state.isEmpty) {
-            EmptyCard(state.month, state.autoRecordEnabled, Modifier.align(Alignment.Center).padding(horizontal = 32.dp))
+        if (state.isEmpty && !emptyCardClosed) {
+            EmptyCard(
+                state.month,
+                state.autoRecordEnabled,
+                onClose = onCloseEmptyCard,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
+            )
         }
 
         if (!state.isEmpty && region.zoom != MapZoom.Store) {
@@ -488,35 +500,50 @@ private fun MapHomeBanner(kind: MapBannerKind, arrivedReport: YearMonth?, onActi
     }
 }
 
-/** 시안 60:71 "Empty block". */
+/** 시안 60:71 "Empty block". 오른쪽 위 ✕는 시안 밖 추가 (카드가 지도를 가려서 닫을 수 있게). */
 @Composable
-private fun EmptyCard(month: YearMonth, autoRecordEnabled: Boolean, modifier: Modifier = Modifier) {
+private fun EmptyCard(month: YearMonth, autoRecordEnabled: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val colors = WherePaidTheme.colors
     val type = WherePaidTheme.typography
-    Column(
+    Box(
         modifier
             .floatingShadow(WherePaidShapes.floatingCard)
             .clip(WherePaidShapes.floatingCard)
-            .background(colors.background)
-            .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .background(colors.background),
     ) {
-        Canvas(Modifier.size(56.dp)) {
-            drawCircle(colors.primaryContainer)
-            drawCircle(colors.background, radius = 10.dp.toPx())
-            drawCircle(colors.primary, radius = 8.dp.toPx())
+        Column(
+            Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Canvas(Modifier.size(56.dp)) {
+                drawCircle(colors.primaryContainer)
+                drawCircle(colors.background, radius = 10.dp.toPx())
+                drawCircle(colors.primary, radius = 8.dp.toPx())
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("${month.monthValue}월에 기록된 결제가 없어요", style = type.title18, color = colors.textPrimary)
+            Text(
+                "토스로 결제하면 자동으로\n지도에 찍혀요",
+                style = type.paragraph15,
+                color = colors.textTertiary,
+                textAlign = TextAlign.Center,
+            )
+            if (autoRecordEnabled) {
+                StatusBadge("✓ 자동 기록 켜짐", colors.successContainer, colors.success)
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        Text("${month.monthValue}월에 기록된 결제가 없어요", style = type.title18, color = colors.textPrimary)
-        Text(
-            "토스로 결제하면 자동으로\n지도에 찍혀요",
-            style = type.paragraph15,
-            color = colors.textTertiary,
-            textAlign = TextAlign.Center,
-        )
-        if (autoRecordEnabled) {
-            StatusBadge("✓ 자동 기록 켜짐", colors.successContainer, colors.success)
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClose)
+                .semantics { contentDescription = "닫기" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("✕", style = type.body15Medium, color = colors.textSecondary)
         }
     }
 }
