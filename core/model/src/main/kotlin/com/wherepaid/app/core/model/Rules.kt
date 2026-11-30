@@ -37,10 +37,31 @@ object CancellationRules {
 
 /**
  * 사용자 동작에 따른 결제 상태 이동 (분석서 2-3). 학습기록·사용자 지정 저장은 저장소가 따로 한다.
+ *
+ * 결제가 지도 핀이 될 때는 매장 주소로 행정구역([Transaction.region])을 다시 채운다 ([Regions.fromAddress]).
+ * 주소에서 못 뽑으면 원래 값을 둔다. 리포트 칭호 앞 동네([Neighborhoods.top])가 이 값을 쓴다.
  */
 object PlaceTransitions {
     fun choosePlace(tx: Transaction, place: Place): Transaction =
-        tx.copy(status = PlaceStatus.MAPPED, place = place, candidates = emptyList(), unmatchedReason = null)
+        tx.copy(
+            status = PlaceStatus.MAPPED, place = place, candidates = emptyList(), unmatchedReason = null,
+            region = Regions.fromAddress(place.address) ?: tx.region,
+        )
+
+    /**
+     * 자동 매칭 결과 반영 ([TransactionRepository.updateMatch]: 파이프라인, 매칭 대기 재검색).
+     * 지도 핀이 아니면 행정구역은 그대로 둔다.
+     */
+    fun applyMatch(
+        tx: Transaction,
+        status: PlaceStatus,
+        place: Place?,
+        candidates: List<Place>,
+        unmatchedReason: UnmatchedReason?,
+    ): Transaction = tx.copy(
+        status = status, place = place, candidates = candidates, unmatchedReason = unmatchedReason,
+        region = place?.takeIf { status == PlaceStatus.MAPPED }?.let { Regions.fromAddress(it.address) } ?: tx.region,
+    )
 
     fun markNotHere(tx: Transaction): Transaction =
         tx.copy(status = PlaceStatus.UNMATCHED, place = null, candidates = emptyList(), unmatchedReason = UnmatchedReason.NOT_HERE)
@@ -118,6 +139,48 @@ object Neighborhoods {
         .map { (name, amounts) -> name to amounts.sum() }
         .sortedWith(compareByDescending<Pair<String, Long>> { it.second }.thenBy { it.first })
         .firstOrNull()?.first
+}
+
+/** 행정구역 규칙. 지도 핀 결제의 카카오 주소에서 시·도, 시·군·구, 동을 뽑는다. */
+object Regions {
+    /** 카카오 주소의 줄인 시·도 이름 → 정식 이름. 정식 이름으로 와도 그대로 받는다. */
+    private val PROVINCES = mapOf(
+        "서울" to "서울특별시",
+        "부산" to "부산광역시",
+        "대구" to "대구광역시",
+        "인천" to "인천광역시",
+        "광주" to "광주광역시",
+        "대전" to "대전광역시",
+        "울산" to "울산광역시",
+        "세종" to "세종특별자치시",
+        "경기" to "경기도",
+        "강원" to "강원특별자치도",
+        "충북" to "충청북도",
+        "충남" to "충청남도",
+        "전북" to "전북특별자치도",
+        "전남" to "전라남도",
+        "경북" to "경상북도",
+        "경남" to "경상남도",
+        "제주" to "제주특별자치도",
+    )
+    private val FULL_NAMES = PROVINCES.values.toSet()
+
+    /**
+     * 카카오 주소 → 행정구역. 시·도를 모르는 주소면 null.
+     * "서울 성동구 성수동2가 280" → (서울특별시, 성동구, 성수동),
+     * "경기 성남시 분당구 정자동 1" → (경기도, 성남시 분당구, 정자동),
+     * 도로명 주소 "서울 성동구 아차산로 100" → (서울특별시, 성동구, 동 없음).
+     */
+    fun fromAddress(address: String?): Region? {
+        val tokens = address?.trim()?.split(Regex("""\s+"""))?.filter { it.isNotEmpty() } ?: return null
+        val first = tokens.firstOrNull() ?: return null
+        val province = PROVINCES[first] ?: first.takeIf { it in FULL_NAMES } ?: return null
+        val district = tokens.drop(1)
+            .takeWhile { it.endsWith("시") || it.endsWith("군") || it.endsWith("구") }
+            .joinToString(" ")
+            .ifEmpty { null }
+        return Region(province, district, Neighborhoods.fromAddress(address))
+    }
 }
 
 /** "○월 리포트가 도착했어요" 배너 규칙 (FR-04). */

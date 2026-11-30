@@ -8,6 +8,7 @@ import com.wherepaid.app.core.model.LatLng
 import com.wherepaid.app.core.model.MonthSummary
 import com.wherepaid.app.core.model.Place
 import com.wherepaid.app.core.model.PlaceStatus
+import com.wherepaid.app.core.model.Region
 import com.wherepaid.app.core.model.UnmatchedReason
 import com.wherepaid.app.core.model.UserDesignation
 import com.wherepaid.app.core.model.fake.FakeTransactionRepository
@@ -186,6 +187,20 @@ class RoomTransactionRepositoryTest {
 
         val after = MonthSummary.of(repository.observeMonth(month).first())
         assertEquals(before.offlineTotal - amount, after.offlineTotal)
+    }
+
+    @Test
+    fun mappingFillsRegionFromStoreAddress() = runTest {
+        val pendingId = idOf("씨유 영등포아크로타")
+        val store = cuStore.copy(id = "kakao-test-2", address = "서울 영등포구 여의도동 1")
+
+        repository.updateMatch(pendingId, PlaceStatus.MAPPED, store, emptyList(), null)
+        assertEquals(Region("서울특별시", "영등포구", "여의도동"), repository.get(pendingId)!!.region)
+
+        val ambiguousId = idOf("GS25")
+        val chosen = SampleData.gs25Candidates[0].copy(address = "서울 성북구 삼선동2가 1")
+        repository.choosePlace(ambiguousId, chosen)
+        assertEquals(Region("서울특별시", "성북구", "삼선동"), repository.get(ambiguousId)!!.region)
     }
 
     private val cuStore = Place("kakao-test-1", "CU 영등포아크로타점", LatLng(37.52, 126.90), "편의점", null)
