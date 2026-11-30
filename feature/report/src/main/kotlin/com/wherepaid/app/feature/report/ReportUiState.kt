@@ -1,6 +1,8 @@
 package com.wherepaid.app.feature.report
 
+import com.wherepaid.app.core.designsystem.format.formatManwon
 import com.wherepaid.app.core.designsystem.format.formatWon
+import com.wherepaid.app.core.designsystem.map.SeoulDistrictMap
 import com.wherepaid.app.core.model.MonthSummary
 import com.wherepaid.app.core.model.Neighborhoods
 import com.wherepaid.app.core.model.PlaceStatus
@@ -28,6 +30,10 @@ data class ReportUiState(
     val summary: SummaryState = SummaryState.None,
     /** 많이 쓴 동네: 서울 구 단위 1~3위. 비면 카드를 그리지 않는다. */
     val districts: List<RankRow> = emptyList(),
+    /** 서울 구별 색칠 단계 (지도 그림, 공유 카드). */
+    val districtLevels: Map<String, Int> = emptyMap(),
+    /** 지도 이름표: 1~3위 구 + "8.6만". */
+    val districtLabels: List<SeoulDistrictMap.Label> = emptyList(),
     /** "서울 밖 결제 2건 · 18,500원". 없으면 null. */
     val outsideSeoul: String? = null,
     /** 가장 많이 쓴 장소 1~5위 (지도 핀 매장만). */
@@ -47,8 +53,13 @@ sealed interface SummaryState {
     data object Loading : SummaryState
     data object Failed : SummaryState
 
-    /** [title]은 동네까지 붙인 칭호 ("성수동 카페 순례자"). */
-    data class Ready(val title: String, val summary: String) : SummaryState
+    /**
+     * [title]은 LLM 칭호("카페 순례자"), [neighborhood]는 그 달 1위 동("성수동", 모르면 null).
+     * 리포트 화면은 [fullTitle]을 쓰고, 공유 카드는 사용자가 켤 때만 동네를 붙인다.
+     */
+    data class Ready(val neighborhood: String?, val title: String, val summary: String) : SummaryState {
+        val fullTitle: String get() = listOfNotNull(neighborhood, title).joinToString(" ")
+    }
 }
 
 data class RankRow(val rank: Int, val name: String, val amount: String)
@@ -83,7 +94,8 @@ object ReportRules {
     fun summaryOf(result: ReportResult, transactions: List<Transaction>): SummaryState = when (result) {
         ReportResult.Failed -> SummaryState.Failed
         is ReportResult.Success -> SummaryState.Ready(
-            title = listOfNotNull(Neighborhoods.top(transactions), result.title).joinToString(" "),
+            neighborhood = Neighborhoods.top(transactions),
+            title = result.title,
             summary = result.summary,
         )
     }
@@ -103,12 +115,12 @@ fun toReportUiState(
     val mapped = transactions.filter { it.status == PlaceStatus.MAPPED }
 
     val seoul = mapped.filter { tx -> tx.region?.let { ReportRules.isSeoul(it.province) && it.district != null } == true }
-    val districts = seoul
+    val districtTotals = seoul
         .groupBy { it.region!!.district!! }
         .map { (name, list) -> name to list.sumOf { it.netAmount } }
         .sortedWith(compareByDescending<Pair<String, Long>> { it.second }.thenBy { it.first })
-        .take(ReportRules.TOP_DISTRICTS)
-        .mapIndexed { i, (name, amount) -> RankRow(i + 1, name, formatWon(amount)) }
+    val topDistricts = districtTotals.take(ReportRules.TOP_DISTRICTS)
+    val districts = topDistricts.mapIndexed { i, (name, amount) -> RankRow(i + 1, name, formatWon(amount)) }
     val outside = mapped.filter { tx -> tx.region?.let { !ReportRules.isSeoul(it.province) } == true }
 
     val topPlaces = monthSummary.places.take(ReportRules.TOP_PLACES)
@@ -139,6 +151,8 @@ fun toReportUiState(
         offlineShare = if (total > 0) offline.toFloat() / total else 0f,
         summary = summary,
         districts = districts,
+        districtLevels = SeoulDistrictMap.levels(districtTotals.toMap()),
+        districtLabels = topDistricts.map { (name, amount) -> SeoulDistrictMap.Label(name, formatManwon(amount)) },
         outsideSeoul = outside.takeIf { it.isNotEmpty() }
             ?.let { "서울 밖 결제 ${it.size}건 · ${formatWon(it.sumOf { tx -> tx.netAmount })}" },
         places = places,
