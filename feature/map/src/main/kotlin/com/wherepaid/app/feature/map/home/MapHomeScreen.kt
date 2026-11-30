@@ -67,6 +67,8 @@ import java.time.YearMonth
  * @param onOpenOnline 카드의 "지도에 없어요 ›" → S-07 온라인 결제
  * @param onOpenPlaceCheck "장소 확인이 필요한 결제" 칩 → 탭 2
  * @param onBannerAction 배너 오른쪽 버튼 (켜기 / 설정 / 보기)
+ * @param mapHolder 지도 엔진. 탭을 오가도 지도가 다시 뜨지 않게 앱 내비게이션에서 [rememberKakaoMapHolder]로 만들고,
+ *   지도 화면 [KakaoMapSurface]를 내비게이션 화면들 뒤에 놓는다. 이 화면은 그 위에 카드·버튼을 그린다.
  */
 @Composable
 fun MapHomeRoute(
@@ -77,11 +79,12 @@ fun MapHomeRoute(
     onOpenOnline: (YearMonth) -> Unit,
     onOpenPlaceCheck: () -> Unit,
     onBannerAction: (MapBannerKind) -> Unit,
+    mapHolder: KakaoMapHolder,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: MapHomeViewModel = viewModel { MapHomeViewModel(repository, signals) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val controller = rememberMapController()
+    val controller = mapHolder.controller
     var selectedPlaceId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // 줌 L1·L2 (개발 참고 §1): 줌 단계는 카메라 줌 레벨로만 정한다.
@@ -120,7 +123,7 @@ fun MapHomeRoute(
                 pins = state.pins,
                 cameraKey = state.month,
                 selectedPlaceId = selectedPlaceId,
-                controller = controller,
+                holder = mapHolder,
                 onPinClick = { pin ->
                     when (pin) {
                         is MapPin.Store -> selectedPlaceId = pin.placeId

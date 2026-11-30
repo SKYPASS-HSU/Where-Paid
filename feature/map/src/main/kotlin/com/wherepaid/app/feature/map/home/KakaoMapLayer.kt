@@ -2,6 +2,7 @@ package com.wherepaid.app.feature.map.home
 
 import android.content.Context
 import android.util.Log
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,11 +84,50 @@ class MapController {
         map?.moveCamera(CameraUpdateFactory.newCenterPosition(center.toKakao(), zoomLevel), CameraAnimation.from(300))
 }
 
+/**
+ * 지도 엔진([MapView])과 카메라, 이미 그린 핀·색칠을 **탭을 오가도** 그대로 둔다.
+ * 지도 탭을 떠날 때마다 엔진을 내리면 돌아올 때 지도가 처음부터 다시 뜨고(타일, 핀, 색칠) 카메라도 처음 자리로 가서
+ * 장소 확인 ↔ 지도 이동이 끊겨 보였다. 앱 내비게이션처럼 탭보다 오래 사는 곳에서 [rememberKakaoMapHolder]로 만든다.
+ */
+@Stable
+class KakaoMapHolder internal constructor() {
+    val controller = MapController()
+    internal var mapView: MapView? = null
+    internal var problem: MapProblem? by mutableStateOf(null)
+    internal var fittedKey: Any? = null
+    /** 지도 탭이 떠 있는지. [KakaoMapSurface]가 이 값으로 지도를 보이고 멈춘다. */
+    internal var showing: Boolean by mutableStateOf(false)
+    internal val pinCache = mutableMapOf<String, PinBitmap>()
+
+    /** 레이어마다 마지막으로 그린 값. 같으면 탭에 돌아와도 다시 그리지 않는다. */
+    internal val drawn = mutableMapOf<String, Any?>()
+    internal var onPinClick: (MapPin) -> Unit = {}
+    internal var onMapTap: (LatLng) -> Unit = {}
+
+    internal fun redrawIfChanged(layer: String, value: Any?, draw: () -> Unit) {
+        if (drawn.containsKey(layer) && drawn[layer] == value) return
+        draw()
+        drawn[layer] = value
+    }
+
+    internal fun release() {
+        mapView?.finish()
+        mapView = null
+        controller.map = null
+        drawn.clear()
+    }
+}
+
+/** 화면(Activity)이 살아 있는 동안 지도 엔진 하나를 유지한다. 컴포지션에서 빠지면 엔진을 내린다. */
 @Composable
-fun rememberMapController(): MapController = remember { MapController() }
+fun rememberKakaoMapHolder(): KakaoMapHolder {
+    val holder = remember { KakaoMapHolder() }
+    DisposableEffect(holder) { onDispose { holder.release() } }
+    return holder
+}
 
 /** 지도를 못 그리는 이유. 지도 자리에 회색 바탕과 함께 보여 준다. */
-private sealed interface MapProblem {
+internal sealed interface MapProblem {
     data object NoKey : MapProblem
     data class Auth(val code: Int) : MapProblem
     data class Other(val message: String?) : MapProblem
@@ -105,7 +145,7 @@ fun KakaoMapLayer(
     cameraKey: Any,
     /** 핀 상세(S-03)가 열린 매장. 이 핀은 테두리가 진해진다. */
     selectedPlaceId: String? = null,
-    controller: MapController,
+    holder: KakaoMapHolder,
     onPinClick: (MapPin) -> Unit,
     modifier: Modifier = Modifier,
     contentPaddingTopDp: Int = 0,
@@ -119,93 +159,22 @@ fun KakaoMapLayer(
         return
     }
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
-    var problem by remember { mutableStateOf<MapProblem?>(null) }
-    val currentOnPinClick by rememberUpdatedState(onPinClick)
-    val currentOnMapTap by rememberUpdatedState(onMapTap)
+    val controller = holder.controller
+    holder.onPinClick = onPinClick
+    holder.onMapTap = onMapTap
     val bitmaps = remember(context) { MapPinBitmaps(context) }
-    val pinCache = remember(bitmaps) { mutableMapOf<String, PinBitmap>() }
-    var fittedKey by remember { mutableStateOf<Any?>(null) }
 
-    val mapView = remember(context) {
-        MapView(context).apply {
-            start(
-                object : MapLifeCycleCallback() {
-                    override fun onMapDestroy() {
-                        controller.map = null
-                    }
-
-                    override fun onMapError(error: Exception) {
-                        Log.w(TAG, "map error", error)
-                        problem = if (error is MapAuthException) MapProblem.Auth(error.errorCode) else MapProblem.Other(error.message)
-                    }
-                },
-                object : KakaoMapReadyCallback() {
-                    override fun getPosition(): KakaoLatLng = DEFAULT_CENTER.toKakao()
-
-                    override fun getZoomLevel(): Int = DEFAULT_ZOOM
-
-                    override fun onMapReady(map: KakaoMap) {
-                        map.setOnLabelClickListener { _, _, label ->
-                            when (val tag = label.tag) {
-                                is MapPin -> currentOnPinClick(tag)
-                                // 지역 이름표를 누르면 그 지역을 누른 것과 같다
-                                is LatLng -> currentOnMapTap(tag)
-                            }
-                            true
-                        }
-                        map.setOnMapClickListener { _, latLng, _, _ ->
-                            currentOnMapTap(LatLng(latLng.latitude, latLng.longitude))
-                        }
-                        map.setOnCameraMoveEndListener { _, position, _ -> controller.zoomLevel = position.zoomLevel }
-                        controller.zoomLevel = map.zoomLevel
-                        controller.map = map
-                    }
-                },
-            )
-        }
-    }
-
-    DisposableEffect(lifecycleOwner, mapView) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> mapView.resume()
-                Lifecycle.Event.ON_PAUSE -> mapView.pause()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.resume()
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            mapView.finish() // 탭을 떠나면 지도 엔진을 내린다
-            controller.map = null
-        }
+    // 지도 자체는 [KakaoMapSurface]가 이 화면 뒤에 그린다. 이 화면이 떠 있는 동안만 보이게 한다.
+    DisposableEffect(holder) {
+        holder.showing = true
+        onDispose { holder.showing = false }
     }
 
     val map = controller.map
     LaunchedEffect(map, pins, selectedPlaceId) {
         val layer = map?.pinLayer() ?: return@LaunchedEffect
-        layer.removeAll()
-        pins.forEach { pin ->
-            val selected = pin is MapPin.Store && pin.placeId == selectedPlaceId
-            val bitmap = pinCache.getOrPut(pin.cacheKey(selected)) {
-                when (pin) {
-                    is MapPin.Store -> bitmaps.storePin(pin.amount, pin.name, pin.diameterDp, selected)
-                    is MapPin.Ambiguous -> bitmaps.ambiguousPin()
-                }
-            }
-            val style = LabelStyle.from(bitmap.bitmap).setAnchorPoint(0.5f, bitmap.anchorY).setApplyDpScale(false)
-            layer.addLabel(
-                LabelOptions.from(pin.latLng.toKakao())
-                    .setStyles(LabelStyles.from(style))
-                    .setTag(pin)
-                    .setClickable(true)
-                    // 큰 핀이 작은 핀 위에, 느낌표 핀은 맨 위에
-                    .setRank(if (pin is MapPin.Store) pin.total else Long.MAX_VALUE),
-            )
-        }
+        holder.redrawIfChanged("pins", Triple(map, pins, selectedPlaceId)) { drawPins(layer, pins, selectedPlaceId, holder, bitmaps) }
     }
 
     // 지역 색칠은 줌 단계·그 달 값이 바뀔 때만 다시 그린다 (고른 구가 바뀔 때는 테두리만)
@@ -213,31 +182,26 @@ fun KakaoMapLayer(
     val zoom = regionOverlay?.zoom ?: MapZoom.Store
     LaunchedEffect(map, zoom) { map?.pinLayer()?.setVisible(zoom == MapZoom.Store) }
     LaunchedEffect(map, shapes, zoom, regionOverlay?.provinceLevels, regionOverlay?.districtLevels) {
-        if (map != null) drawRegionFills(map, regionOverlay, density.density)
+        if (map == null) return@LaunchedEffect
+        holder.redrawIfChanged("fills", listOf(map, shapes, zoom, regionOverlay?.provinceLevels, regionOverlay?.districtLevels)) {
+            drawRegionFills(map, regionOverlay, density.density)
+        }
     }
     LaunchedEffect(map, shapes, zoom, regionOverlay?.selectedDistrict) {
-        if (map != null) drawSelectedOutline(map, regionOverlay, density.density)
+        if (map == null) return@LaunchedEffect
+        holder.redrawIfChanged("outline", listOf(map, shapes, zoom, regionOverlay?.selectedDistrict)) {
+            drawSelectedOutline(map, regionOverlay, density.density)
+        }
     }
     LaunchedEffect(map, shapes, regionOverlay?.labels) {
         val labels = map?.regionLabelLayer() ?: return@LaunchedEffect
-        labels.removeAll()
-        val overlay = regionOverlay ?: return@LaunchedEffect
-        overlay.labels.forEachIndexed { i, label ->
-            val shape = overlay.shapes?.get(label.key) ?: return@forEachIndexed
-            val bitmap = bitmaps.regionLabel(label.name, label.amount)
-            labels.addLabel(
-                LabelOptions.from(shape.label.toKakao())
-                    .setStyles(LabelStyles.from(LabelStyle.from(bitmap.bitmap).setAnchorPoint(0.5f, 0.5f).setApplyDpScale(false)))
-                    // 겹치면 순위 낮은 이름표를 숨기고, 선택한 지역은 항상 보인다 (개발 참고 §4)
-                    .setRank(if (label.selected) Long.MAX_VALUE else (overlay.labels.size - i).toLong())
-                    .setTag(shape.label)
-                    .setClickable(true),
-            )
+        holder.redrawIfChanged("labels", listOf(map, shapes, regionOverlay?.labels)) {
+            drawRegionLabels(labels, regionOverlay, bitmaps)
         }
     }
 
     LaunchedEffect(map, cameraKey, pins.isNotEmpty()) {
-        if (map == null || pins.isEmpty() || fittedKey == cameraKey) return@LaunchedEffect
+        if (map == null || pins.isEmpty() || holder.fittedKey == cameraKey) return@LaunchedEffect
         val points = pins.map { it.latLng.toKakao() }.toTypedArray()
         if (points.size == 1) {
             map.moveCamera(CameraUpdateFactory.newCenterPosition(points.first(), SINGLE_PIN_ZOOM))
@@ -245,12 +209,125 @@ fun KakaoMapLayer(
             val padding = with(density) { (FIT_PADDING_DP + contentPaddingTopDp / 2).dp.roundToPx() }
             map.moveCamera(CameraUpdateFactory.fitMapPoints(points, padding))
         }
-        fittedKey = cameraKey
+        holder.fittedKey = cameraKey
     }
 
+    // 지도는 뒤에 있으니 여기서는 비워 두고(터치는 뒤의 지도로 간다), 지도를 못 그릴 때만 안내를 덮는다.
     Box(modifier) {
-        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-        problem?.let { MapUnavailable(it, Modifier.fillMaxSize()) }
+        holder.problem?.let { MapUnavailable(it, Modifier.fillMaxSize()) }
+    }
+}
+
+/**
+ * 카카오맵 화면. 탭보다 오래 살도록 앱 내비게이션의 화면들 **뒤에** 한 번만 놓는다.
+ * 지도 탭([KakaoMapLayer])이 떠 있을 때만 보이고 움직이며, 다른 화면에서는 숨기고 멈춘다.
+ *
+ * MapView를 화면에서 떼었다 다시 붙이면 SDK 2.15.2는 검은 화면으로 남아서, 붙인 채로 보이기만 바꾼다.
+ */
+@Composable
+fun KakaoMapSurface(holder: KakaoMapHolder, modifier: Modifier = Modifier) {
+    if (!KakaoMapSdk.isInitialized()) return
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val mapView = remember(holder, context) { holder.mapView ?: createMapView(context, holder).also { holder.mapView = it } }
+    val showing = holder.showing
+    var resumed by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> resumed = true
+                Lifecycle.Event.ON_PAUSE -> resumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // 앱이 앞에 있고 지도 탭일 때만 엔진을 돌린다 (공식 문서: resume/pause를 화면 수명에 맞춰야 한다)
+    LaunchedEffect(showing, resumed) {
+        if (showing && resumed) mapView.resume() else mapView.pause()
+    }
+
+    AndroidView(
+        factory = { mapView },
+        update = { it.visibility = if (showing) View.VISIBLE else View.INVISIBLE },
+        modifier = modifier,
+    )
+}
+
+/** 지도 엔진을 만든다. 클릭 콜백은 [KakaoMapHolder]의 최신 값을 부른다. */
+private fun createMapView(context: Context, holder: KakaoMapHolder): MapView = MapView(context).apply {
+    start(
+        object : MapLifeCycleCallback() {
+            override fun onMapDestroy() {
+                holder.controller.map = null
+            }
+
+            override fun onMapError(error: Exception) {
+                Log.w(TAG, "map error", error)
+                holder.problem = if (error is MapAuthException) MapProblem.Auth(error.errorCode) else MapProblem.Other(error.message)
+            }
+        },
+        object : KakaoMapReadyCallback() {
+            override fun getPosition(): KakaoLatLng = DEFAULT_CENTER.toKakao()
+
+            override fun getZoomLevel(): Int = DEFAULT_ZOOM
+
+            override fun onMapReady(map: KakaoMap) {
+                map.setOnLabelClickListener { _, _, label ->
+                    when (val tag = label.tag) {
+                        is MapPin -> holder.onPinClick(tag)
+                        // 지역 이름표를 누르면 그 지역을 누른 것과 같다
+                        is LatLng -> holder.onMapTap(tag)
+                    }
+                    true
+                }
+                map.setOnMapClickListener { _, latLng, _, _ -> holder.onMapTap(LatLng(latLng.latitude, latLng.longitude)) }
+                map.setOnCameraMoveEndListener { _, position, _ -> holder.controller.zoomLevel = position.zoomLevel }
+                holder.controller.zoomLevel = map.zoomLevel
+                holder.controller.map = map
+            }
+        },
+    )
+}
+
+private fun drawPins(layer: LabelLayer, pins: List<MapPin>, selectedPlaceId: String?, holder: KakaoMapHolder, bitmaps: MapPinBitmaps) {
+    layer.removeAll()
+    pins.forEach { pin ->
+        val selected = pin is MapPin.Store && pin.placeId == selectedPlaceId
+        val bitmap = holder.pinCache.getOrPut(pin.cacheKey(selected)) {
+            when (pin) {
+                is MapPin.Store -> bitmaps.storePin(pin.amount, pin.name, pin.diameterDp, selected)
+                is MapPin.Ambiguous -> bitmaps.ambiguousPin()
+            }
+        }
+        val style = LabelStyle.from(bitmap.bitmap).setAnchorPoint(0.5f, bitmap.anchorY).setApplyDpScale(false)
+        layer.addLabel(
+            LabelOptions.from(pin.latLng.toKakao())
+                .setStyles(LabelStyles.from(style))
+                .setTag(pin)
+                .setClickable(true)
+                // 큰 핀이 작은 핀 위에, 느낌표 핀은 맨 위에
+                .setRank(if (pin is MapPin.Store) pin.total else Long.MAX_VALUE),
+        )
+    }
+}
+
+private fun drawRegionLabels(layer: LabelLayer, overlay: RegionOverlay?, bitmaps: MapPinBitmaps) {
+    layer.removeAll()
+    overlay ?: return
+    overlay.labels.forEachIndexed { i, label ->
+        val shape = overlay.shapes?.get(label.key) ?: return@forEachIndexed
+        val bitmap = bitmaps.regionLabel(label.name, label.amount)
+        layer.addLabel(
+            LabelOptions.from(shape.label.toKakao())
+                .setStyles(LabelStyles.from(LabelStyle.from(bitmap.bitmap).setAnchorPoint(0.5f, 0.5f).setApplyDpScale(false)))
+                // 겹치면 순위 낮은 이름표를 숨기고, 선택한 지역은 항상 보인다 (개발 참고 §4)
+                .setRank(if (label.selected) Long.MAX_VALUE else (overlay.labels.size - i).toLong())
+                .setTag(shape.label)
+                .setClickable(true),
+        )
     }
 }
 
