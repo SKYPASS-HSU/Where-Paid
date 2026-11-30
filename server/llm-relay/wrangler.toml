@@ -8,6 +8,11 @@ workers_dev = true
 # 버전별 미리보기 주소는 쓰지 않는다
 preview_urls = false
 
+# Gemini API는 일부 지역(예: 홍콩)에서 온 요청을 막는다 ("User location is not supported").
+# Workers는 사용자와 가까운 곳에서 돌아 한국에서 부르면 막힐 때가 있어서, 항상 미국 근처에서 돌게 고정한다.
+[placement]
+region = "gcp:us-central1"
+
 [vars]
 # Google AI Studio에서 무료 등급으로 쓸 수 있는 모델 ID를 복사해 넣는다. 비우면 gemini-flash-lite-latest.
 GEMINI_MODEL = "gemini-flash-lite-latest"
