@@ -11,10 +11,10 @@ class OnboardingTest {
     private fun OnboardingUiState.status(kind: PermissionKind) = steps.first { it.kind == kind }.status
 
     @Test
-    fun `네 가지를 시안 순서대로 번호를 붙인다`() {
+    fun `다섯 가지를 순서대로 번호를 붙인다`() {
         val state = toOnboardingUiState(none, locationDenied = false, tossOpened = false)
         assertEquals(PermissionKind.entries.toList(), state.steps.map { it.kind })
-        assertEquals(listOf(1, 2, 3, 4), state.steps.map { it.number })
+        assertEquals(listOf(1, 2, 3, 4, 5), state.steps.map { it.number })
         assertTrue(state.steps.all { it.status == PermissionStatus.Pending })
         assertTrue(state.showIllustration)
     }
@@ -22,7 +22,7 @@ class OnboardingTest {
     @Test
     fun `허용한 것은 허용됨`() {
         val state = toOnboardingUiState(
-            PermissionSnapshot(notificationAccess = true, locationAlways = true, postNotifications = true),
+            PermissionSnapshot(notificationAccess = true, locationAlways = true, postNotifications = true, batteryUnrestricted = true),
             locationDenied = false,
             tossOpened = true,
         )
@@ -42,5 +42,16 @@ class OnboardingTest {
         val state = toOnboardingUiState(none.copy(locationAlways = true), locationDenied = true, tossOpened = false)
         assertEquals(PermissionStatus.Granted, state.status(PermissionKind.Location))
         assertTrue(state.showIllustration)
+    }
+
+    @Test
+    fun `배터리 사용 제한 해제는 위치 다음, 풀려 있으면 허용됨`() {
+        val kinds = PermissionKind.entries
+        assertEquals(kinds.indexOf(PermissionKind.Location) + 1, kinds.indexOf(PermissionKind.Battery))
+        assertEquals(PermissionStatus.Pending, toOnboardingUiState(none, false, false).status(PermissionKind.Battery))
+        assertEquals(
+            PermissionStatus.Granted,
+            toOnboardingUiState(none.copy(batteryUnrestricted = true), false, false).status(PermissionKind.Battery),
+        )
     }
 }

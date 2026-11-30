@@ -1,6 +1,25 @@
 package com.wherepaid.app.feature.map.home
 
 import androidx.compose.foundation.Canvas
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.wherepaid.app.core.designsystem.component.HairlineDivider
+import com.wherepaid.app.core.designsystem.component.LocateButton
+import com.wherepaid.app.core.designsystem.component.MapSearchBar
+import com.wherepaid.app.core.designsystem.component.SearchField
+import com.wherepaid.app.core.designsystem.component.SkeletonRow
+import com.wherepaid.app.core.model.LocationProvider
+import com.wherepaid.app.core.model.Place
+import com.wherepaid.app.core.model.PlaceResolver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +86,8 @@ import java.time.YearMonth
  * @param onOpenOnline 카드의 "지도에 없어요 ›" → S-07 온라인 결제
  * @param onOpenPlaceCheck "장소 확인이 필요한 결제" 칩 → 탭 2
  * @param onBannerAction 배너 오른쪽 버튼 (켜기 / 설정 / 보기)
+ * @param location ⊙ 내 위치 버튼이 한 번 잴 때
+ * @param resolver 장소 검색 (S-06과 같은 카카오 장소 검색)
  * @param mapHolder 지도 엔진. 탭을 오가도 지도가 다시 뜨지 않게 앱 내비게이션에서 [rememberKakaoMapHolder]로 만들고,
  *   지도 화면 [KakaoMapSurface]를 내비게이션 화면들 뒤에 놓는다. 이 화면은 그 위에 카드·버튼을 그린다.
  */
@@ -74,6 +95,8 @@ import java.time.YearMonth
 fun MapHomeRoute(
     repository: TransactionRepository,
     signals: Flow<MapSignals>,
+    location: LocationProvider,
+    resolver: PlaceResolver,
     onOpenCandidates: (String) -> Unit,
     onChangePlace: (String) -> Unit,
     onOpenOnline: (YearMonth) -> Unit,
@@ -82,9 +105,16 @@ fun MapHomeRoute(
     mapHolder: KakaoMapHolder,
     modifier: Modifier = Modifier,
 ) {
-    val viewModel: MapHomeViewModel = viewModel { MapHomeViewModel(repository, signals) }
+    val viewModel: MapHomeViewModel = viewModel { MapHomeViewModel(repository, signals, location, resolver) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val tools by viewModel.tools.collectAsStateWithLifecycle()
     val controller = mapHolder.controller
+    val toastContext = LocalContext.current
+    LaunchedEffect(viewModel) { viewModel.camera.collect { controller.moveTo(it.center, it.zoomLevel) } }
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { Toast.makeText(toastContext, it, Toast.LENGTH_SHORT).show() }
+    }
+    BackHandler(enabled = tools.search.open, onBack = viewModel::closeSearch)
     var selectedPlaceId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // 줌 L1·L2 (개발 참고 §1): 줌 단계는 카메라 줌 레벨로만 정한다.
@@ -117,6 +147,14 @@ fun MapHomeRoute(
         onBannerAction = onBannerAction,
         onZoomIn = { controller.zoomIn() },
         onZoomOut = { controller.zoomOut() },
+        tools = tools,
+        onLocate = viewModel::locate,
+        onOpenSearch = viewModel::openSearch,
+        onCloseSearch = viewModel::closeSearch,
+        onQueryChange = { viewModel.changeQuery(it, controller.center()) },
+        onSearch = { viewModel.search(controller.center()) },
+        onPickPlace = viewModel::pick,
+        onClearSearched = viewModel::clearSearched,
         modifier = modifier,
         map = { mapModifier ->
             KakaoMapLayer(
@@ -140,6 +178,7 @@ fun MapHomeRoute(
                     labels = state.regions.labels(zoom, selectedDistrict),
                     selectedDistrict = selectedDistrict,
                 ),
+                markers = tools.markers,
                 onMapTap = { point ->
                     val regions = shapes ?: return@KakaoMapLayer
                     when (zoom) {
@@ -177,6 +216,7 @@ fun MapHomeRoute(
 /**
  * S-02 지도 홈. 지도는 [map] 슬롯으로 받는다 (미리보기에서는 회색 자리).
  * 시안 프레임: 기본 66:2, 비어 있음 60:7, 자동 기록 꺼짐 7:116, 위치 사용 중에만 60:79, 리포트 도착 60:147, 오프라인 60:215.
+ * 위쪽 장소 검색 칸과 ⊙ 내 위치 버튼은 시안 밖에서 추가했다 ([MapToolsUi]).
  */
 @Composable
 fun MapHomeScreen(
@@ -194,6 +234,14 @@ fun MapHomeScreen(
     onZoomOut: () -> Unit,
     modifier: Modifier = Modifier,
     map: @Composable (Modifier) -> Unit = { MapPlaceholder(it) },
+    tools: MapToolsUi = MapToolsUi(),
+    onLocate: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onCloseSearch: () -> Unit = {},
+    onQueryChange: (String) -> Unit = {},
+    onSearch: () -> Unit = {},
+    onPickPlace: (Place) -> Unit = {},
+    onClearSearched: () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
         map(Modifier.fillMaxSize())
@@ -202,6 +250,7 @@ fun MapHomeScreen(
             Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            MapSearchBar(onClick = onOpenSearch, value = tools.searched?.name, onClear = onClearSearched)
             SummaryCard(state, selectableMonths, onSelectMonth, onOpenOnline)
             state.banner?.let { MapHomeBanner(it, state.arrivedReport, onBannerAction) }
             if (!state.isEmpty) {
@@ -220,6 +269,7 @@ fun MapHomeScreen(
                 }
                 ZoomControls(onZoomIn, onZoomOut, Modifier.align(Alignment.End))
             }
+            LocateButton(tools.locating, onLocate, Modifier.align(Alignment.End))
         }
 
         if (state.isEmpty) {
@@ -246,7 +296,112 @@ fun MapHomeScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
             )
         }
+
+        if (tools.search.open) {
+            SearchOverlay(tools.search, onCloseSearch, onQueryChange, onSearch, onPickPlace)
+        }
     }
+}
+
+/** 장소 검색 화면 (네이버지도처럼 지도 위를 덮는다). 결과를 누르면 닫히고 지도가 그곳으로 간다. */
+@Composable
+private fun SearchOverlay(
+    search: MapSearchUi,
+    onClose: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    onPick: (Place) -> Unit,
+) {
+    val colors = WherePaidTheme.colors
+    val type = WherePaidTheme.typography
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Column(
+        Modifier
+            .fillMaxSize()
+            // 지도는 이 화면 뒤의 별도 뷰라, 빈 곳 터치가 지도로 새지 않게 여기서 받는다.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                }
+            }
+            .background(colors.background)
+            .statusBarsPadding()
+            .padding(top = 8.dp),
+    ) {
+        Row(
+            Modifier.padding(start = 8.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onClose)
+                    .semantics { contentDescription = "검색 닫기" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("‹", style = type.zoom20, color = colors.textPrimary)
+            }
+            SearchField(
+                value = search.query,
+                onValueChange = onQueryChange,
+                onSearch = onSearch,
+                modifier = Modifier.weight(1f),
+                placeholder = "장소, 주소 검색",
+                textFieldModifier = Modifier.focusRequester(focus),
+            )
+            Text(
+                "검색",
+                style = type.label14,
+                color = if (search.query.isBlank()) colors.textHint else colors.primary,
+                modifier = Modifier
+                    .clip(WherePaidShapes.small)
+                    .clickable(enabled = search.query.isNotBlank(), role = Role.Button, onClick = onSearch)
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        when {
+            search.status == SearchStatus.Loading -> Column(
+                Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                repeat(4) { SkeletonRow(titleWidth = 140.dp, subtitleWidth = 210.dp) }
+            }
+            search.status == SearchStatus.Failed -> SearchMessage("인터넷에 연결한 뒤 다시 찾아 주세요")
+            search.status == SearchStatus.Done && search.results.isEmpty() -> SearchMessage("검색 결과가 없어요")
+            search.status == SearchStatus.Done -> LazyColumn(Modifier.fillMaxSize()) {
+                items(search.results, key = { it.id }) { place ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { onPick(place) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(place.name, style = type.body15Medium, color = colors.textPrimary)
+                        val subtitle = MapToolsRules.subtitle(place)
+                        if (subtitle.isNotEmpty()) Text(subtitle, style = type.caption12, color = colors.textSecondary)
+                    }
+                    HairlineDivider(Modifier.padding(horizontal = 20.dp))
+                }
+            }
+            else -> SearchMessage("가게 이름, 역, 주소를 입력하면 바로 찾아요")
+        }
+    }
+}
+
+@Composable
+private fun SearchMessage(text: String) {
+    Text(
+        text,
+        style = WherePaidTheme.typography.body14Medium,
+        color = WherePaidTheme.colors.textSecondary,
+        modifier = Modifier.fillMaxWidth().padding(top = 40.dp),
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable
@@ -381,20 +536,28 @@ private val KOREA_CENTER = LatLng(36.35, 127.85)
 /** [매장] 토글의 줌 (L3). */
 private const val STORE_VIEW_ZOOM = 15
 
-/** 카드와 배너가 차지하는 위쪽 높이 (카메라를 맞출 때 피한다). */
-private const val SUMMARY_CARD_SPACE_DP = 160
+/** 검색 칸·카드·배너가 차지하는 위쪽 높이 (카메라를 맞출 때 피한다). */
+private const val SUMMARY_CARD_SPACE_DP = 220
 
 // --- 시안 상태별 미리보기 ---
 
 private val previewMonth = YearMonth.of(2026, 10)
 
 @Composable
-private fun Preview(signals: MapSignals = MapSignals(), empty: Boolean = false, zoom: MapZoom = MapZoom.Store) {
+private fun Preview(
+    signals: MapSignals = MapSignals(),
+    empty: Boolean = false,
+    zoom: MapZoom = MapZoom.Store,
+    tools: MapToolsUi = MapToolsUi(),
+) {
     val transactions = if (empty) emptyList() else SampleData.transactions(previewMonth)
     val needs = transactions.count { it.needsPlace }
     val state = toMapHomeUiState(previewMonth, transactions, needs, signals)
     WherePaidTheme {
-        MapHomeScreen(state, regionUi(state.regions, zoom, state.regions.districts.firstOrNull()?.key), {}, {}, {}, listOf(previewMonth), {}, {}, {}, {}, {}, {})
+        MapHomeScreen(
+            state, regionUi(state.regions, zoom, state.regions.districts.firstOrNull()?.key), {}, {}, {}, listOf(previewMonth), {}, {}, {}, {}, {}, {},
+            tools = tools,
+        )
     }
 }
 
@@ -429,3 +592,19 @@ private fun MapHomeDistrictPreview() = Preview(zoom = MapZoom.District)
 @Preview(name = "줌 L1 전국 (71:20)", showBackground = true, widthDp = 360, heightDp = 728)
 @Composable
 private fun MapHomeCountryPreview() = Preview(zoom = MapZoom.Country)
+
+@Preview(name = "장소 검색 결과 (시안 밖)", showBackground = true, widthDp = 360, heightDp = 728)
+@Composable
+private fun MapHomeSearchPreview() = Preview(
+    tools = MapToolsUi(search = MapSearchUi(open = true, query = "스타벅스", status = SearchStatus.Done, results = SampleData.places.take(4))),
+)
+
+@Preview(name = "장소 검색 결과 없음 (시안 밖)", showBackground = true, widthDp = 360, heightDp = 728)
+@Composable
+private fun MapHomeSearchEmptyPreview() = Preview(
+    tools = MapToolsUi(search = MapSearchUi(open = true, query = "없는가게", status = SearchStatus.Done)),
+)
+
+@Preview(name = "내 위치 찾는 중 · 검색한 곳 (시안 밖)", showBackground = true, widthDp = 360, heightDp = 728)
+@Composable
+private fun MapHomeLocatingPreview() = Preview(tools = MapToolsUi(locating = true, searched = SampleData.places.first()))

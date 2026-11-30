@@ -59,6 +59,35 @@ class MapPinBitmaps(
         labelShadow = false,
     )
 
+    /** 내 위치 점: 파란 점 + 흰 테두리 + 옅은 파란 원. 지도 좌표가 점 가운데에 온다. */
+    fun myLocationDot(): PinBitmap {
+        val halo = px(MY_LOCATION_HALO_DP) / 2
+        val size = ceil(halo * 2 + px(2f)).toInt()
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val c = size / 2f
+        canvas.drawCircle(c, c, halo, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.myLocation.copy(alpha = 0.18f).toArgb() })
+        canvas.drawCircle(c, c, px(9f), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.background.toArgb()
+            setShadowLayer(px(2f), 0f, px(1f), android.graphics.Color.argb(46, 0, 0, 0))
+        })
+        canvas.drawCircle(c, c, px(6.5f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.myLocation.toArgb() })
+        return PinBitmap(bitmap, anchorY = 0.5f)
+    }
+
+    /** 장소 검색으로 고른 곳: 진한 원 + 아래 진한 이름표. 결제 핀(주황)과 구분된다. */
+    fun searchedPin(name: String): PinBitmap = pin(
+        diameterDp = SEARCHED_DIAMETER_DP,
+        fill = colors.inverseSurface,
+        border = colors.background,
+        centerText = "⌕",
+        centerStyle = type.pinMark,
+        label = name,
+        labelFill = colors.inverseSurface,
+        labelText = colors.onPrimary,
+        labelShadow = true,
+    )
+
     /**
      * 지역 이름표 (개발 참고 §4): 흰 알약(모서리 9, 약한 그림자) · 이름 11 SemiBold · 금액 11 Bold 진한 빨강.
      * "성동구 8.6만". 지도 좌표가 알약 가운데에 온다 ([PinBitmap.anchorY] = 0.5).
@@ -134,6 +163,28 @@ class MapPinBitmaps(
         return PinBitmap(bitmap, anchorY = cy / height)
     }
 
+    /**
+     * 매장 찾기(S-06) 지도의 번호 핀 (28dp): 목록 번호와 같다. 고른 매장은 주황 바탕 흰 글자,
+     * 나머지는 흰 바탕 회색 테두리. 지도 좌표가 원 가운데에 온다.
+     */
+    fun numberPin(number: Int, selected: Boolean): PinBitmap {
+        val shadowPad = px(4f)
+        val diameter = px(28f) // 목록 번호 뱃지와 같은 크기
+        val size = ceil(diameter + shadowPad * 2).toInt()
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val c = size / 2f
+        canvas.drawCircle(c, c, diameter / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = (if (selected) colors.background else colors.border).toArgb()
+            setShadowLayer(px(3f), 0f, px(1.5f), android.graphics.Color.argb(46, 0, 0, 0))
+        })
+        canvas.drawCircle(c, c, diameter / 2 - px(2f), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = (if (selected) colors.primary else colors.background).toArgb()
+        })
+        drawCentered(canvas, number.toString(), textPaint(type.badge12, bold, if (selected) colors.onPrimary else colors.textPrimary), c, c)
+        return PinBitmap(bitmap, anchorY = 0.5f)
+    }
+
     private fun textPaint(style: TextStyle, face: Typeface, color: Color) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = face
         textSize = style.fontSize.value * scaledDensity
@@ -152,6 +203,8 @@ class MapPinBitmaps(
 
     companion object {
         const val AMBIGUOUS_DIAMETER_DP = 34f
+        const val SEARCHED_DIAMETER_DP = 30f
+        const val MY_LOCATION_HALO_DP = 44f
         const val LARGE_TEXT_MIN_DIAMETER_DP = 56f
     }
 }

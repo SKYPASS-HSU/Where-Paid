@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,7 +39,7 @@ internal fun DistrictCard(card: DistrictCardState, onOpenPlace: (String) -> Unit
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(colors.regionScale[card.level]))
+            Box(Modifier.size(12.dp).clip(WherePaidShapes.swatch).background(colors.regionScale[card.level]))
             Text(card.name, style = type.header17, color = colors.textPrimary, modifier = Modifier.weight(1f))
             Text(card.amount, style = type.header17, color = colors.textPrimary)
         }

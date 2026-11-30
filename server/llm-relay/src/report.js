@@ -10,6 +10,8 @@ export const LIMITS = {
   maxAmount: 100_000_000,
   maxCount: 10_000,
   titleMax: 12,
+  /** 프롬프트에서 요구하는 칭호 길이. [titleMax]는 넘쳤을 때 자르는 안전장치. */
+  titleTarget: 10,
   summaryMax: 150,
 };
 
@@ -65,7 +67,9 @@ export function parseReportRequest(body) {
 export const SYSTEM_PROMPT = [
   '너는 소비 기록 앱 "어디서돈썼지도"의 월간 리포트 작가다.',
   '사용자의 한 달 소비 집계를 받아 한국어로 소비 칭호와 짧은 요약을 쓴다.',
-  `칭호: ${LIMITS.titleMax}자 이내, 재치 있고 다정하게, 소비 패턴이 드러나게 .`,
+  `칭호: 공백 포함 ${LIMITS.titleTarget}자 이내, 2~3어절의 명사구로 끝낸다. 재치 있고 다정하게, 소비 성향이 드러나게.`,
+  '칭호에는 달·날짜·숫자·금액을 넣지 않는다. 문장이나 "~의 ~의"처럼 늘어지는 수식어를 쓰지 않는다.',
+  '좋은 칭호: "카페 순례자", "편의점 야행자", "알뜰한 미식가". 나쁜 칭호: "여유로운 10월의 알뜰 소비자"(길고 달이 들어감).',
   `요약: 2~3문장, ${LIMITS.summaryMax}자 이내, 해요체. 숫자는 주어진 값(금액, 비율, 건수)만 그대로 쓰고 새로 계산하지 않는다.`,
   '지역·동네·매장 이름은 받지 않으므로 칭호와 요약에 쓰지 않는다. 칭호는 소비 성향만 담는다 (예: "카페 순례자", "편의점 야행자").',
   '비난하거나 훈계하지 않는다. 투자·대출·금융 상품을 권하지 않는다.',
@@ -112,7 +116,10 @@ export function geminiRequestBody(req) {
       responseMimeType: 'application/json',
       responseSchema: {
         type: 'OBJECT',
-        properties: { title: { type: 'STRING' }, summary: { type: 'STRING' } },
+        properties: {
+          title: { type: 'STRING', description: `공백 포함 ${LIMITS.titleTarget}자 이내 명사구, 달·숫자 없음` },
+          summary: { type: 'STRING' },
+        },
         required: ['title', 'summary'],
       },
     },

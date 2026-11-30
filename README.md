@@ -6,7 +6,21 @@
 - 결정 사항과 검증 결과: [검증 앱 인계 문서](https://github.com/LSU1101/MobileProgramming/blob/main/docs/HANDOFF.md)
 - 팀 규칙(모듈 경계, PR, 알림 원문 저장 금지): [CLAUDE.md](CLAUDE.md)
 
-> 지금은 **뼈대**만 있습니다. 모듈 구조, 모듈 간 인터페이스, 가짜 구현, 빈 화면 3개(지도 / 내역 / 설정)까지이고 알림 수집, 위치 측정, 장소 검색, 지도는 아직 없습니다.
+### 주요 기능
+| 화면 | 하는 일 |
+|---|---|
+| 온보딩 (S-01) | 알림 접근 · 위치 항상 허용 · 배터리 사용 제한 해제 · 알림 표시 · 토스 카드 알림, 다섯 단계 |
+| 지도 홈 (S-02~04, S-07) | 결제 알림 → GPS 1회 측정 → 반경 300 m 카카오 장소 매칭 → 매장 핀(크기 = 그 달 합계). 줌에 따라 시·도 / 시·군·구 색칠. 후보가 여럿이면 느낌표 핀 → 후보 고르기. 온라인 결제는 따로 목록. ⊙ 내 위치(한 번 측정), 장소 검색 |
+| 장소 확인 (S-05, S-06) | 후보 고르기, 매장 찾기(카카오 검색 + 지도), [온라인 결제예요] · [기억 안 나요]. 한 번 고르면 다음부터 자동 (학습기록) |
+| 리포트 (S-08, S-09) | 월 합계 · 동네 · 매장 순위, LLM 칭호·요약(같은 달·같은 집계면 고정), 칭호 카드 8종을 인스타그램 스토리로 공유 |
+
+- 인터넷이 없으면 결제를 "매칭 대기"로 두고, 연결되면 자동으로 다시 찾습니다.
+- 결제 기록은 기기 DB에만 저장합니다. 앱 밖으로 나가는 것은 카카오 장소 검색(가맹점명·좌표), LLM 중계 서버(월 집계만), 본인 Google 백업뿐입니다.
+
+### 시연 준비 (Debug APK)
+1. 리포트 탭 맨 아래 **[데이터 초기화]** (결제, 학습기록, 저장된 칭호를 모두 지움)
+2. 화면 왼쪽 **DEV** → **[샘플 데이터 넣기]** (2026년 10·11월 샘플)
+3. 지도 홈에서 달을 **11월**로 바꾸면 핀과 느낌표 핀이 보입니다. DEV의 **[가짜 결제]**로 알림 → 기록 흐름을 확인할 수 있습니다.
 
 ---
 
@@ -24,7 +38,7 @@
    ```
 2. Android Studio → **Open** → 클론한 폴더를 선택하고 Gradle Sync가 끝날 때까지 기다립니다.
 3. 상단에서 에뮬레이터(없으면 Device Manager에서 Pixel 계열, API 36으로 하나 만듭니다)를 고르고 ▶ **Run**을 누릅니다.
-4. 첫 화면 온보딩에서 **시작하기**를 누른 뒤, 하단 탭 **지도 / 장소 확인 / 리포트**가 보이면 성공입니다. (화면은 아직 자리표시입니다)
+4. 첫 화면 온보딩에서 **시작하기**를 누른 뒤, 하단 탭 **지도 / 장소 확인 / 리포트**가 보이면 성공입니다. (지도와 장소 검색은 아래 2의 카카오 키가 있어야 보입니다)
 
 `local.properties`는 Android Studio가 SDK 경로(`sdk.dir`)만 넣어서 자동으로 만듭니다. **여기까지는 다른 설정이 필요 없습니다.**
 
@@ -111,7 +125,7 @@ keytool -exportcert -alias wherepaid -keystore keystore/team.jks | openssl sha1 
 
 ```
 app/                 앱 진입점, AppContainer(구현 선택), 하단 탭 네비게이션
-core/model/          ★ 모듈 간 약속: 모델, 인터페이스 4개, 가짜 구현
+core/model/          ★ 모듈 간 약속: 모델, 인터페이스 5개, 가짜 구현
 core/notification/   ① 알림 수집·파싱        → PaymentSource
 core/location/       ② GPS 1회 측정          → LocationProvider
 core/place/          ② 카카오 장소 검색       → PlaceResolver
@@ -140,6 +154,7 @@ interface LocationProvider      { suspend fun capture(): LocationResult }       
 interface PlaceResolver         { suspend fun resolve(merchant: String, near: LatLng?): List<Place>    // ② 자동 매칭
                                   suspend fun search(query: String, near: LatLng?): List<Place> }     // ② 매장 찾기
 interface TransactionRepository { /* 월별·장소 확인 조회, 기록, 취소, 상태 이동, 학습기록 */ }           // ④
+interface ReportWriter          { suspend fun write(request: MonthlyReportRequest): ReportResult }   // ④
 ```
 
 - 결제는 요구사항 분석서의 다섯 가지 장소 상태(`PlaceStatus`) 중 하나입니다: 지도 핀(`MAPPED`), 느낌표 핀(`AMBIGUOUS`), 매칭실패함(`UNMATCHED`), 매칭 대기(`PENDING_SEARCH`), 온라인(`ONLINE`). 취소는 원래 결제에 붙습니다.
@@ -150,7 +165,7 @@ interface TransactionRepository { /* 월별·장소 확인 조회, 기록, 취�
 ### 저장 방식
 로그인과 앱 서버 없이 **기기 DB(Room)에만 저장**하고, Android 자동 백업으로 본인 Google 계정에 보존합니다 (요구사항 분석서 1-4, NFR-02). 서버는 월간 리포트의 LLM 호출을 중계하는 것 하나뿐입니다 ([`server/llm-relay`](server/llm-relay/README.md)).
 
-가짜 데이터 대신 Room으로 실행해 보려면 `local.properties`에 아래 줄을 넣고 다시 빌드합니다. (아직 결제를 저장하는 기능이 없어서 0건으로 나옵니다)
+가짜 데이터 대신 Room으로 실행해 보려면 `local.properties`에 아래 줄을 넣고 다시 빌드합니다 (CI 빌드는 이 설정입니다). 처음에는 0건이니 위의 "시연 준비"대로 DEV에서 샘플을 넣습니다.
 ```properties
 wherepaid.useFakeData=false
 ```

@@ -32,6 +32,8 @@ data class WherePaidColors(
     val border: Color = Color(0xFFE5E8EB),
     /** 지도 자리 배경. */
     val mapBackground: Color = Color(0xFFEEF0F3),
+    /** 지도의 내 위치 점 (⊙ 버튼으로 한 번 잰 위치). */
+    val myLocation: Color = Color(0xFF3182F6),
 
     /** 확인이 필요한 것: 느낌표 핀, 거절된 권한. */
     val warning: Color = Color(0xFFFFA41B),

@@ -29,6 +29,12 @@ object WherePaidShapes {
     /** 다이얼로그, 하단 시트 위쪽, 리포트 칭호 카드 */
     val dialog = RoundedCornerShape(24.dp)
     val sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    /** 양 끝이 둥근 막대: 리포트 오프라인·온라인 비율 막대, 매장 순위 막대 */
+    val pill = RoundedCornerShape(percent = 50)
+    /** 작은 글자 태그 (리포트 "소비 요약") */
+    val tag = RoundedCornerShape(8.dp)
+    /** 색 견본 칸 (지역 카드의 색칠 단계 12dp) */
+    val swatch = RoundedCornerShape(3.dp)
 }
 
 private val LocalColors = staticCompositionLocalOf { WherePaidColors() }

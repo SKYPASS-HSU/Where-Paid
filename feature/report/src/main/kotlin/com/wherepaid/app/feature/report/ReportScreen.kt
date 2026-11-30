@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,8 +98,6 @@ fun ReportRoute(
             month = state.month,
             neighborhood = ready.neighborhood,
             title = ready.title,
-            levels = state.districtLevels,
-            topDistricts = state.districts.map { it.name },
             onDismiss = { sharing = false },
         )
     }
@@ -274,7 +271,7 @@ private fun RowScope.SplitSegment(weight: Float, color: Color) {
         Modifier
             .weight(weight)
             .height(10.dp)
-            .clip(RoundedCornerShape(5.dp))
+            .clip(WherePaidShapes.pill)
             .background(color),
     )
 }
@@ -311,7 +308,7 @@ private fun SummaryCard(summary: SummaryState, onRetry: () -> Unit) {
                 style = type.label12,
                 color = colors.primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(WherePaidShapes.tag)
                     .background(colors.primaryContainer)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
@@ -395,12 +392,12 @@ private fun PlaceCard(places: List<PlaceRankRow>) {
         places.forEach { row ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 RankLine(row.rank, row.name, row.amount, if (row.highlighted) colors.primary else colors.textSecondary)
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.surfaceMuted)) {
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(WherePaidShapes.pill).background(colors.surfaceMuted)) {
                     Box(
                         Modifier
                             .fillMaxWidth(row.fraction)
                             .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(WherePaidShapes.pill)
                             .background(if (row.highlighted) colors.primary else colors.primary.copy(alpha = 0.45f)),
                     )
                 }

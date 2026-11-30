@@ -1,5 +1,6 @@
 package com.wherepaid.app.core.designsystem.component
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -118,6 +121,82 @@ fun ZoomControls(onZoomIn: () -> Unit, onZoomOut: () -> Unit, modifier: Modifier
     }
 }
 
+/** 내 위치 버튼 ⊙ (44dp, 줌 버튼과 같은 흰 바탕). [locating]이면 주황으로 바뀌고 다시 누를 수 없다. */
+@Composable
+fun LocateButton(locating: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = WherePaidTheme.colors
+    val shape = WherePaidShapes.large
+    val tint = if (locating) colors.primary else colors.textPrimary
+    Box(
+        modifier
+            .size(44.dp)
+            .floatingShadow(shape)
+            .clip(shape)
+            .background(colors.background)
+            .clickable(enabled = !locating, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = if (locating) "내 위치 찾는 중" else "내 위치로 이동" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(22.dp)) {
+            val r = size.minDimension / 2
+            val stroke = 1.8.dp.toPx()
+            drawCircle(tint, radius = r * 0.62f, style = Stroke(stroke))
+            drawCircle(tint, radius = r * 0.24f)
+            val gap = r * 0.62f
+            listOf(
+                Offset(0f, -1f), Offset(0f, 1f), Offset(-1f, 0f), Offset(1f, 0f),
+            ).forEach { d ->
+                drawLine(tint, center + d * gap, center + d * r, strokeWidth = stroke)
+            }
+        }
+    }
+}
+
+/**
+ * 지도 위 장소 검색 입력 자리 (네이버지도처럼). 누르면 검색 화면이 열린다.
+ * 검색으로 고른 곳이 있으면 [value]에 그 이름을 보여 주고 ✕([onClear])로 지운다.
+ */
+@Composable
+fun MapSearchBar(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    value: String? = null,
+    onClear: () -> Unit = {},
+    placeholder: String = "장소, 주소 검색",
+) {
+    val colors = WherePaidTheme.colors
+    val type = WherePaidTheme.typography
+    val shape = WherePaidShapes.floatingCard
+    Row(
+        modifier
+            .fillMaxWidth()
+            .floatingShadow(shape)
+            .clip(shape)
+            .background(colors.background)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("⌕", style = type.body15Strong, color = colors.textSecondary)
+        if (value == null) {
+            Text(placeholder, style = type.body15Medium, color = colors.textHint, modifier = Modifier.weight(1f))
+        } else {
+            Text(value, style = type.body15Medium, color = colors.textPrimary, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(
+                "✕",
+                style = type.label13,
+                color = colors.textSecondary,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onClear)
+                    .padding(4.dp)
+                    .semantics { contentDescription = "검색 표시 지우기" },
+            )
+        }
+    }
+}
+
 @Composable
 private fun ZoomButton(symbol: String, description: String, onClick: () -> Unit) {
     Box(
@@ -136,6 +215,7 @@ private fun ZoomButton(symbol: String, description: String, onClick: () -> Unit)
 private fun MapOverlaysPreview() {
     WherePaidTheme {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            MapSearchBar(onClick = {})
             MapBanner("자동 기록이 꺼져 있어요", BannerTone.Dark, actionText = "켜기")
             MapBanner("결제 장소를 찾으려면 위치를 항상 허용해 주세요", BannerTone.Dark, actionText = "설정")
             MapBanner("10월 리포트가 도착했어요", BannerTone.Accent, actionText = "보기 ›")
@@ -143,6 +223,7 @@ private fun MapOverlaysPreview() {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 CountPill(5, "장소 확인이 필요한 결제", onClick = {})
                 ZoomControls({}, {})
+                LocateButton(locating = false, onClick = {})
             }
         }
     }

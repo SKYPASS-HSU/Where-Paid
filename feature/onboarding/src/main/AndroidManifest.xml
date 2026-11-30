@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- S-01 [배터리 사용 제한 해제]: 시스템 창으로 이 앱만 배터리 최적화에서 뺀다 (Play 스토어 배포 안 함). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- S-01 [토스 열기]: Android 11 이상은 다른 앱의 실행 인텐트를 찾으려면 패키지를 적어 둬야 한다. -->
     <queries>
         <package android:name="viva.republica.toss" />
