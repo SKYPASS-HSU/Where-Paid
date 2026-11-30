@@ -55,6 +55,13 @@ data class WherePaidColors(
     val toast: Color = Color(0xFF4E5968),
     /** 리포트 칭호 카드 그라데이션 끝 (시작은 [primary]). */
     val primaryGradientEnd: Color = Color(0xFFFF8E53),
+    /** 공유 카드 화면(S-09) 바탕. */
+    val shareBackground: Color = Color(0xFF111418),
+    /** 공유 카드(S-09 65:28) 위→아래 그라데이션. */
+    val shareCardTop: Color = Color(0xFFFFF8F4),
+    val shareCardBottom: Color = Color(0xFFFFE6DC),
+    /** 공유 카드의 앱 이름, "동네 이름 표시" 스위치. */
+    val shareAccent: Color = Color(0xFFC8462B),
     /** 넘길 수 없는 달 화살표 "›". */
     val textDisabled: Color = Color(0xFFD1D6DB),
     /** 다이얼로그 뒤 어둡게. */

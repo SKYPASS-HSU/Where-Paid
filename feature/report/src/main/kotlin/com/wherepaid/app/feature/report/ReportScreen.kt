@@ -1,5 +1,7 @@
 package com.wherepaid.app.feature.report
 
+import android.graphics.RectF
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +33,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,20 +53,22 @@ import com.wherepaid.app.core.designsystem.component.SkeletonBar
 import com.wherepaid.app.core.designsystem.component.StateBlock
 import com.wherepaid.app.core.designsystem.component.TileKind
 import com.wherepaid.app.core.designsystem.component.WherePaidButton
+import com.wherepaid.app.core.designsystem.map.SeoulDistrictMap
+import com.wherepaid.app.core.designsystem.map.SeoulDistrictShapes
 import com.wherepaid.app.core.designsystem.theme.WherePaidShapes
 import com.wherepaid.app.core.designsystem.theme.WherePaidTheme
 import com.wherepaid.app.core.model.ReportResult
 import com.wherepaid.app.core.model.ReportWriter
 import com.wherepaid.app.core.model.TransactionRepository
 import com.wherepaid.app.core.model.fake.SampleData
+import com.wherepaid.app.feature.report.share.ShareCardDialog
 import java.time.YearMonth
 
 /**
  * S-08 월간 리포트 (탭 3). 피그마 섹션 ⑦.
  *
- * - "많이 쓴 동네"의 서울 구 지도 그림은 지역 색칠(줌 L1·L2)과 같은 행정구역 경계가 필요해서 그 작업 때 붙인다.
- *   지금은 순위와 "서울 밖 결제"만 그린다.
- * - "카드로 공유하기 ›"는 S-09 공유 카드를 만들 때 [onShare]로 연결한다. null이면 숨긴다.
+ * - "많이 쓴 동네"의 서울 구 지도는 [SeoulDistrictMap] (시안에서 옮긴 25개 구 경계). 공유 카드와 같은 그림이다.
+ * - "카드로 공유하기 ›"는 S-09 공유 카드([ShareCardDialog])를 연다.
  * - [데이터 초기화]는 시안에 없는 기능이라 설정 화면이 생길 때까지 임시로 이 탭 맨 아래에 둔다 (보충 B).
  */
 @Composable
@@ -71,10 +79,11 @@ fun ReportRoute(
     onOpenMap: () -> Unit,
     onResetData: () -> Unit,
     modifier: Modifier = Modifier,
-    onShare: ((YearMonth) -> Unit)? = null,
 ) {
     val viewModel: ReportViewModel = viewModel { ReportViewModel(repository, writer, onSeen) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var sharing by rememberSaveable { mutableStateOf(false) }
+    val ready = state.summary as? SummaryState.Ready
     ReportScreen(
         state = state,
         onPreviousMonth = viewModel::previousMonth,
@@ -82,9 +91,19 @@ fun ReportRoute(
         onRetry = viewModel::retry,
         onOpenMap = onOpenMap,
         onResetData = onResetData,
-        onShare = onShare?.let { share -> { share(state.month) } },
+        onShare = { sharing = true },
         modifier = modifier,
     )
+    if (sharing && ready != null) {
+        ShareCardDialog(
+            month = state.month,
+            neighborhood = ready.neighborhood,
+            title = ready.title,
+            levels = state.districtLevels,
+            topDistricts = state.districts.map { it.name },
+            onDismiss = { sharing = false },
+        )
+    }
 }
 
 /** 시안 프레임: 기본 7:2, 비어 있음 62:2, 요약 로딩 104:78, 요약 오류 104:236, 기타 묶음 104:394. */
@@ -124,7 +143,7 @@ fun ReportScreen(
                 )
             }
             else -> {
-                (state.summary as? SummaryState.Ready)?.let { TitleHero(state.month, it.title, onShare) }
+                (state.summary as? SummaryState.Ready)?.let { TitleHero(state.month, it.fullTitle, onShare) }
                 TotalCard(state)
                 SummaryCard(state.summary, onRetry)
                 if (state.districts.isNotEmpty()) DistrictCard(state)
@@ -332,11 +351,38 @@ private fun DistrictCard(state: ReportUiState) {
     val strong = WherePaidTheme.colors.regionScale.last()
     ReportCard {
         CardTitle("많이 쓴 동네", "서울 · 구 단위")
+        DistrictMap(state.districtLevels, state.districtLabels)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             state.districts.forEach { RankLine(it.rank, it.name, it.amount, strong) }
         }
         state.outsideSeoul?.let {
             Text(it, style = WherePaidTheme.typography.caption12, color = WherePaidTheme.colors.textSecondary)
+        }
+    }
+}
+
+/** 시안 104:11: 너비 288 × 237. 화면과 공유 카드가 같은 [SeoulDistrictMap]으로 그린다. */
+@Composable
+private fun DistrictMap(levels: Map<String, Int>, labels: List<SeoulDistrictMap.Label>) {
+    val context = LocalContext.current
+    val colors = WherePaidTheme.colors
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(SeoulDistrictShapes.WIDTH / SeoulDistrictShapes.HEIGHT)
+            .semantics { contentDescription = "서울 구별 지출 지도" },
+    ) {
+        drawIntoCanvas { canvas ->
+            SeoulDistrictMap.draw(
+                canvas = canvas.nativeCanvas,
+                context = context,
+                bounds = RectF(0f, 0f, size.width, size.height),
+                levels = levels,
+                labels = labels,
+                unit = density,
+                labelTextDp = 9.3f,
+                colors = colors,
+            )
         }
     }
 }
@@ -412,7 +458,8 @@ private fun previewState(summary: SummaryState): ReportUiState {
 }
 
 private val previewReady = SummaryState.Ready(
-    "성수동 카페 순례자",
+    "성수동",
+    "카페 순례자",
     "오프라인 소비의 3분의 1이 스타벅스 성수역점과 CU 한성대점 두 곳에 몰렸어요. 카페에 쓴 돈이 편의점보다 1.3배 많았고, 온라인 결제는 전체의 22%였어요.",
 )
 

@@ -72,6 +72,9 @@ class ReportTest {
         assertEquals((1..state.districts.size).toList(), state.districts.map { it.rank })
         assertFalse(state.districts.any { it.name == "해운대구" })
         assertEquals("서울 밖 결제 1건 · 18,500원", state.outsideSeoul)
+        assertEquals(5, state.districtLevels[state.districts.first().name])
+        assertFalse(state.districtLevels.containsKey("해운대구"))
+        assertEquals(state.districts.map { it.name }, state.districtLabels.map { it.district })
     }
 
     @Test
@@ -89,8 +92,9 @@ class ReportTest {
     @Test
     fun `칭호 앞에 그 달 1위 동네를 붙인다`() {
         val ready = ReportRules.summaryOf(ReportResult.Success("카페 순례자", "요약"), sample) as SummaryState.Ready
-        assertTrue(ready.title.endsWith(" 카페 순례자"))
-        assertEquals("카페 순례자", (ReportRules.summaryOf(ReportResult.Success("카페 순례자", "요약"), emptyList()) as SummaryState.Ready).title)
+        assertEquals("성수동", ready.neighborhood)
+        assertEquals("성수동 카페 순례자", ready.fullTitle)
+        assertEquals("카페 순례자", (ReportRules.summaryOf(ReportResult.Success("카페 순례자", "요약"), emptyList()) as SummaryState.Ready).fullTitle)
     }
 
     @Test
