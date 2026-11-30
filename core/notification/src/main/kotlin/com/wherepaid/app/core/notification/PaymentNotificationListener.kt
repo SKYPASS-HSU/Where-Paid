@@ -5,6 +5,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.wherepaid.app.core.model.ParsedPayment
 import com.wherepaid.app.core.model.PaymentKind
+import android.content.pm.ApplicationInfo
 
 /**
  * 토스 알림을 수신해 결제/취소만 PaymentSource로 전달한다.
@@ -20,8 +21,12 @@ class PaymentNotificationListener : NotificationListenerService() {
         /*
          * 정식 앱은 토스 경유 알림만 사용한다.
          */
+        val isDebugBuild =
+            (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
         val isDebugTest =
-            sbn.packageName == packageName &&
+            isDebugBuild &&
+                    sbn.packageName == packageName &&
                     sbn.notification.extras.getBoolean(
                         EXTRA_DEBUG_TEST,
                         false,
@@ -143,7 +148,7 @@ class PaymentNotificationListener : NotificationListenerService() {
                 dedupeKey = dedupeKey,
             )
 
-        NotificationPaymentSource.emit(payment)
+        NotificationPaymentSource.emit(payment, isDebugBuild)
     }
 
     companion object {

@@ -87,8 +87,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 설정 화면에서 위치 권한을 바꾸고 돌아오면 배너를 다시 계산한다.
+        // 설정 화면에서 돌아오면 권한 상태를 다시 확인한다.
         appContainer.locationAccess.refresh()
+        appContainer.notificationAccess.refresh()
     }
 }
 
@@ -171,8 +172,11 @@ private fun WherePaidNav(container: AppContainer) {
                         onOpenPlaceCheck = { navController.navigateToTab(Routes.PLACE_CHECK) },
                         onBannerAction = { kind ->
                             when (kind) {
-                                // TODO(①): 알림 접근 설정 화면으로 이동
-                                MapBannerKind.AutoRecordOff -> soon("권한 설정")
+                                // 알림 접근 권한 설정 화면으로 이동
+                                MapBannerKind.AutoRecordOff ->
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                    )
                                 // 앱 설정 화면 → 권한 → 위치 → "항상 허용"과 "정확한 위치 사용"
                                 MapBannerKind.LocationNotAlways ->
                                     context.startActivity(LocationPermissions.appSettingsIntent(context))
@@ -268,7 +272,7 @@ private fun DebugNotificationPanel(
 
     // PaymentSource 수신 결과 확인
     LaunchedEffect(Unit) {
-        NotificationPaymentSource.payments.collectLatest { payment ->
+        NotificationPaymentSource.debugPayments.collectLatest { payment ->
             lastResult =
                 "${payment.kind} / " +
                         "${payment.amount}원 / " +
