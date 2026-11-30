@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.content.pm.ApplicationInfo
 
 /**
  * 실제 결제 없이 NotificationListener + TossNotificationParser
@@ -57,6 +58,11 @@ object DebugTestNotification {
         title: String,
         text: String,
     ) {
+        // 정식 배포 앱에서는 테스트 알림을 생성하지 않는다.
+        if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            return
+        }
+
         val manager =
             context.getSystemService(
                 NotificationManager::class.java

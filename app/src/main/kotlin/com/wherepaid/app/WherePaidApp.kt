@@ -12,7 +12,8 @@ import com.wherepaid.app.core.model.PlaceResolver
 import com.wherepaid.app.core.model.ReportArrival
 import com.wherepaid.app.core.model.ReportWriter
 import com.wherepaid.app.core.model.TransactionRepository
-import com.wherepaid.app.core.model.fake.FakePaymentSource
+import com.wherepaid.app.core.notification.NotificationPaymentSource
+import com.wherepaid.app.core.notification.NotificationAccessMonitor
 import com.wherepaid.app.core.model.fake.FakePlaceResolver
 import com.wherepaid.app.core.model.fake.FakeReportWriter
 import com.wherepaid.app.core.model.fake.FakeTransactionRepository
@@ -21,7 +22,6 @@ import com.wherepaid.app.core.report.createReportWriter
 import com.wherepaid.app.feature.map.home.initKakaoMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import java.time.YearMonth
@@ -58,8 +58,11 @@ class AppContainer(context: Context) {
 
     // --- 지도 홈 배너 입력값 (분석서 NFR-04, UC-01 5a, FR-04). 아직 만들 사람이 없어 가짜 값이다. ---
 
-    // TODO(①): 알림 접근이 켜져 있는지. false면 "자동 기록이 꺼져 있어요" 배너.
-    val autoRecordEnabled: Flow<Boolean> = MutableStateFlow(true)
+    /** 알림 접근 권한 상태를 관리한다. */
+    val notificationAccess = NotificationAccessMonitor(context)
+
+    /** false면 "자동 기록이 꺼져 있어요" 배너를 표시한다. */
+    val autoRecordEnabled: Flow<Boolean> = notificationAccess.enabled
 
     /** 위치 권한이 "정확한 위치 + 항상 허용"인지. MainActivity.onResume에서 다시 확인한다. */
     val locationAccess = LocationAccessMonitor(context)
@@ -81,8 +84,10 @@ class AppContainer(context: Context) {
         }
     }
 
-    // TODO(①): :core:notification 구현으로 교체
-    val paymentSource: PaymentSource by lazy { FakePaymentSource() }
+    /** 실제 토스 결제·취소 알림을 전달한다. */
+    val paymentSource: PaymentSource by lazy {
+        NotificationPaymentSource
+    }
 
     /** 결제 알림마다 위치 1회 측정 (고정확도, 캐시 금지, 10초). 가짜 데이터 모드와 상관없이 실제 측정한다. */
     val locationProvider: LocationProvider by lazy { FusedLocationProvider(context) }
