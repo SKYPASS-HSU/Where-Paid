@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- S-01 [토스 열기]: Android 11 이상은 다른 앱의 실행 인텐트를 찾으려면 패키지를 적어 둬야 한다. -->
+    <queries>
+        <package android:name="viva.republica.toss" />
+    </queries>
+</manifest>
