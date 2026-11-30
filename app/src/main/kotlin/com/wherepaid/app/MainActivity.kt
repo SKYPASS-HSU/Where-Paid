@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -67,6 +68,7 @@ import com.wherepaid.app.core.notification.NotificationPaymentSource
 import com.wherepaid.app.feature.map.candidate.CandidatePickerRoute
 import com.wherepaid.app.feature.map.home.MapBannerKind
 import com.wherepaid.app.feature.map.home.MapHomeRoute
+import com.wherepaid.app.feature.map.picker.PlacePickerMap
 import com.wherepaid.app.feature.map.home.KakaoMapSurface
 import com.wherepaid.app.feature.map.home.rememberKakaoMapHolder
 import com.wherepaid.app.feature.map.online.OnlinePaymentsRoute
@@ -198,6 +200,8 @@ private fun WherePaidNav(container: AppContainer) {
                     MapHomeRoute(
                         repository = container.transactionRepository,
                         signals = signals,
+                        location = container.locationProvider,
+                        resolver = container.placeResolver,
                         onOpenCandidates = { candidateSheetFor = it },
                         onChangePlace = { navController.navigate(Routes.findPlace(it)) },
                         onOpenOnline = { month -> navController.navigate(Routes.online(month)) },
@@ -263,6 +267,9 @@ private fun WherePaidNav(container: AppContainer) {
                         resolver = container.placeResolver,
                         onFinished = { navController.popBackStack() },
                         modifier = Modifier.statusBarsPadding(),
+                        map = { places, selectedId, onSelect, mapModifier ->
+                            PlacePickerMap(places, selectedId, onSelect, mapModifier)
+                        },
                     )
                 }
             }
@@ -273,9 +280,9 @@ private fun WherePaidNav(container: AppContainer) {
                 DebugNotificationPanel(
                     onAddSampleData = { SampleDataSeeder.seed(container.transactionRepository) },
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(12.dp),
+                        // 지도 위 검색 칸·카드, 아래 범례·칩을 가리지 않는 왼쪽 가운데
+                        .align(Alignment.CenterStart)
+                        .padding(start = 8.dp),
                 )
             }
         }
@@ -377,26 +384,15 @@ private fun DebugNotificationPanel(
 
     Column(
         modifier = modifier,
-        horizontalAlignment = Alignment.End,
+        horizontalAlignment = Alignment.Start,
     ) {
-        // 평소에는 이것만 보임
-        FloatingActionButton(
-            onClick = {
-                expanded = !expanded
-            },
-        ) {
-            Text(
-                if (expanded) "닫기" else "DEV"
-            )
-        }
-
-        // DEV를 눌렀을 때만 펼쳐짐
+        // DEV를 눌렀을 때만 펼쳐짐 (버튼 위로)
         AnimatedVisibility(
             visible = expanded
         ) {
             Card(
                 modifier = Modifier
-                    .padding(top = 8.dp)
+                    .padding(bottom = 8.dp)
                     .width(190.dp),
             ) {
                 Column(
@@ -502,6 +498,19 @@ private fun DebugNotificationPanel(
                     }
                 }
             }
+        }
+
+        // 평소에는 이것만 보임. 작고 반투명하게.
+        SmallFloatingActionButton(
+            onClick = {
+                expanded = !expanded
+            },
+            modifier = Modifier.alpha(if (expanded) 1f else 0.6f),
+        ) {
+            Text(
+                if (expanded) "닫기" else "DEV",
+                style = MaterialTheme.typography.labelSmall,
+            )
         }
     }
 }

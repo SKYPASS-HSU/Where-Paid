@@ -82,6 +82,9 @@ class MapController {
     /** [동네|매장] 토글, 지역 누르기, "○○ 밖 n건" 칩. 손가락 줌과 같은 결과가 되게 카메라만 움직인다. */
     fun moveTo(center: LatLng, zoomLevel: Int) =
         map?.moveCamera(CameraUpdateFactory.newCenterPosition(center.toKakao(), zoomLevel), CameraAnimation.from(300))
+
+    /** 지금 지도 가운데. 지도가 아직 안 떴으면 null. 장소 검색을 보고 있는 곳 가까운 순으로 할 때 쓴다. */
+    fun center(): LatLng? = map?.cameraPosition?.position?.let { LatLng(it.latitude, it.longitude) }
 }
 
 /**
@@ -153,6 +156,8 @@ fun KakaoMapLayer(
     regionOverlay: RegionOverlay? = null,
     /** 지도 빈 곳(핀이 아닌 곳)을 눌렀을 때. L1·L2에서 지역을 고르는 데 쓴다. */
     onMapTap: (LatLng) -> Unit = {},
+    /** 내 위치 점, 검색으로 고른 곳. 결제 핀과 따로 그리고 줌 단계와 상관없이 보인다. */
+    markers: List<MapMarker> = emptyList(),
 ) {
     if (!KakaoMapSdk.isInitialized()) {
         MapUnavailable(MapProblem.NoKey, modifier)
@@ -175,6 +180,11 @@ fun KakaoMapLayer(
     LaunchedEffect(map, pins, selectedPlaceId) {
         val layer = map?.pinLayer() ?: return@LaunchedEffect
         holder.redrawIfChanged("pins", Triple(map, pins, selectedPlaceId)) { drawPins(layer, pins, selectedPlaceId, holder, bitmaps) }
+    }
+
+    LaunchedEffect(map, markers) {
+        val layer = map?.markerLayer() ?: return@LaunchedEffect
+        holder.redrawIfChanged("markers", map to markers) { drawMarkers(layer, markers, bitmaps) }
     }
 
     // 지역 색칠은 줌 단계·그 달 값이 바뀔 때만 다시 그린다 (고른 구가 바뀔 때는 테두리만)
@@ -314,6 +324,22 @@ private fun drawPins(layer: LabelLayer, pins: List<MapPin>, selectedPlaceId: Str
     }
 }
 
+private fun drawMarkers(layer: LabelLayer, markers: List<MapMarker>, bitmaps: MapPinBitmaps) {
+    layer.removeAll()
+    markers.forEach { marker ->
+        val bitmap = when (marker) {
+            is MapMarker.MyLocation -> bitmaps.myLocationDot()
+            is MapMarker.Searched -> bitmaps.searchedPin(marker.name)
+        }
+        layer.addLabel(
+            LabelOptions.from(marker.latLng.toKakao())
+                .setStyles(LabelStyles.from(LabelStyle.from(bitmap.bitmap).setAnchorPoint(0.5f, bitmap.anchorY).setApplyDpScale(false)))
+                // 검색한 곳이 내 위치 점 위에
+                .setRank(if (marker is MapMarker.Searched) 2L else 1L),
+        )
+    }
+}
+
 private fun drawRegionLabels(layer: LabelLayer, overlay: RegionOverlay?, bitmaps: MapPinBitmaps) {
     layer.removeAll()
     overlay ?: return
@@ -415,6 +441,16 @@ private fun KakaoMap.shapeLayer(id: String, zOrder: Int): ShapeLayer? {
     return manager.getLayer(id) ?: manager.addLayer(ShapeLayerOptions.from(id, zOrder))
 }
 
+/** 내 위치·검색 표시 레이어. 결제 핀 레이어와 달리 지역 색칠 단계(L1·L2)에서도 숨기지 않는다. */
+private fun KakaoMap.markerLayer(): LabelLayer? {
+    val manager = labelManager ?: return null
+    return manager.getLayer(MARKER_LAYER_ID) ?: manager.addLayer(
+        LabelLayerOptions.from(MARKER_LAYER_ID)
+            .setCompetitionType(CompetitionType.None)
+            .setOrderingType(OrderingType.Rank),
+    )
+}
+
 private fun KakaoMap.regionLabelLayer(): LabelLayer? {
     val manager = labelManager ?: return null
     return manager.getLayer(REGION_LABEL_LAYER_ID) ?: manager.addLayer(
@@ -437,6 +473,7 @@ private fun MapPin.cacheKey(selected: Boolean): String = when (this) {
 private fun LatLng.toKakao(): KakaoLatLng = KakaoLatLng.from(latitude, longitude)
 
 private const val PIN_LAYER_ID = "wherepaid-pins"
+private const val MARKER_LAYER_ID = "wherepaid-markers"
 
 /** 결제가 없을 때 처음 보여 줄 곳: 서울시청. */
 private val DEFAULT_CENTER = LatLng(37.5665, 126.9780)

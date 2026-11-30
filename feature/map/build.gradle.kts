@@ -37,6 +37,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose) // 장소 검색 화면의 뒤로 가기
     implementation(libs.kakao.maps)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
