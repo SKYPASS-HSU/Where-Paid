@@ -46,7 +46,7 @@ Android SDK 위치는 `ANDROID_HOME` 또는 `local.properties`의 `sdk.dir`로 �
 server/llm-relay     ④ LLM 중계 서버 (Cloudflare Workers, Gradle 밖). 월 집계 → Gemini → 칭호·요약
 ```
 
-데이터 흐름 (목표. 파이프라인은 아직 없다):
+데이터 흐름 (`app`의 `PaymentPipeline`. `WherePaidApp.onCreate`에서 한 번 시작하고, 인터넷이 돌아오면 매칭 대기를 다시 찾는다):
 토스 알림 → 필터(진행 중·묶음 제외) → 파싱 → 결제면 GPS 1회 측정 후 Room에 저장 / 취소면 원래 결제에 취소 줄 추가 → 판정 순서표(분석서 FR-02: 사용자 지정 → PG사 리스트 → 위치 신뢰 → 학습기록 → 별칭사전 + 반경 300 m 검색)로 장소 상태 결정 → 화면
 
 - 모듈 사이의 약속은 `core/model`의 `Contracts.kt`(인터페이스)와 `Models.kt`(모델)가 전부다. 화면은 이 인터페이스만 받고, 어떤 구현을 넣을지는 `app`의 `AppContainer` 한 곳에서 정한다. 구현이 없는 인터페이스에는 `core/model`의 `fake/` 구현이 들어가 있다.
