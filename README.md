@@ -157,6 +157,11 @@ wherepaid.useFakeData=false
 
 ---
 
+### 지도 경계 데이터 출처
+
+지도 홈의 시·도/시·군·구 색칠(`feature/map/src/main/assets/regions/`)은 통계청 SGIS가 공공누리 제1유형으로 개방한 행정동 경계를
+vuski/admdongkor가 가공한 데이터(CC BY 4.0)를 합치고 단순화한 것입니다. 출처 표기와 다시 만드는 법은 [tools/regions/README.md](tools/regions/README.md).
+
 ## 4. 작업 방식
 
 1. `main`에서 브랜치를 만듭니다. `main`에는 직접 푸시하지 않습니다.

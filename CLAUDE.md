@@ -61,6 +61,7 @@ server/llm-relay     ④ LLM 중계 서버 (Cloudflare Workers, Gradle 밖). 월
 - LLM 중계 서버(`server/llm-relay`)는 저장하지 않고 본문을 로그로 남기지 않는다. 앱은 월 집계(합계, 건수, 카테고리별 합계)만 보내고 매장 이름·주소·좌표·결제 시각은 보내지 않는다. 요청·응답 형식은 그 폴더의 README가 기준이다. Gemini 키는 Workers 비밀 값과 `.dev.vars`에만 둔다.
 - 비밀 값(서명 키, 카카오 키)은 루트 `build.gradle.kts`가 `local.properties` → 환경변수 순으로 읽어 `rootProject.extra["secrets"]`에 둔다. 새 키가 필요하면 그 맵과 `local.properties.example`, `.github/workflows/android.yml`, README를 같이 고친다. 값이 비어 있어도 빌드는 돼야 한다.
 - 카카오맵: SDK 2.9.5부터 매니페스트 키를 읽지 않는다. 네이티브 앱 키는 `app`의 `BuildConfig.KAKAO_NATIVE_APP_KEY` → `WherePaidApp.onCreate`의 `initKakaoMap`으로 넣는다. 지도는 `feature:map`의 `KakaoMapLayer`(MapView를 감싼 것)만 쓰고, 화면은 지도를 슬롯으로 받아 미리보기에서는 `MapPlaceholder`를 쓴다. 핀 그림은 `core:designsystem`의 `MapPinBitmaps`.
+- 지도 줌 L1(시·도)·L2(시·군·구) 색칠: 줌 단계는 카메라 줌 레벨로만 정한다(`MapZoomLevels`). 경계는 `feature:map` assets의 `regions/korea-regions.json`(통계청 SGIS·vuski/admdongkor, CC BY 4.0, 출처 표기 유지)이고 다시 만드는 법은 `tools/regions/README.md`. 결제의 지역은 경계가 아니라 `Region`(카카오 주소)으로 정한다.
 - 화면 번호(S-01 등)는 피그마 시안의 프레임 이름이다. 하단 탭과 경로는 `app`의 `MainActivity.kt`(`Routes`, `TopLevelDestination`)에 있고, 첫 실행 여부는 `OnboardingStore`.
 - 화면 작성 규칙: `XxxScreen(state, onAction…)`은 상태만 받아 그리는 함수로 두고 시안의 상태 프레임마다 `@Preview`를 만든다. 저장소 연결과 상태 계산은 같은 모듈의 `XxxRoute` + ViewModel에서 하고, ViewModel은 `AppContainer`의 인터페이스를 생성자로 받는다.
 - 지도 탭은 상태 바 밑까지 그린다. 다른 탭 화면은 `statusBarsPadding()`을 받는다 (`Scaffold`의 `contentWindowInsets`가 0).

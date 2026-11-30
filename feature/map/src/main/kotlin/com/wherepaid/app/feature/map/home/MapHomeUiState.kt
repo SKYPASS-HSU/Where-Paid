@@ -27,6 +27,8 @@ data class MapHomeUiState(
     val isEmpty: Boolean = false,
     /** 빈 상태 카드의 "✓ 자동 기록 켜짐" */
     val autoRecordEnabled: Boolean = true,
+    /** 줌 L1·L2 지역 색칠 (개발 참고 §1~§4). */
+    val regions: RegionSummary = RegionSummary(),
 )
 
 /** 지도 위 핀. [latLng]가 핀 원의 중심. */
@@ -94,6 +96,7 @@ fun toMapHomeUiState(
         arrivedReport = signals.arrivedReport,
         isEmpty = monthTransactions.isEmpty(),
         autoRecordEnabled = signals.autoRecordEnabled,
+        regions = RegionSummary.of(monthTransactions),
     )
 }
 

@@ -43,6 +43,13 @@ import com.wherepaid.app.core.designsystem.component.CountPill
 import com.wherepaid.app.core.designsystem.component.MapBanner
 import com.wherepaid.app.core.designsystem.component.StatusBadge
 import com.wherepaid.app.core.designsystem.component.ZoomControls
+import com.wherepaid.app.core.designsystem.component.RegionLegend
+import com.wherepaid.app.core.designsystem.component.SegmentedToggle
+import com.wherepaid.app.core.model.LatLng
+import com.wherepaid.app.feature.map.region.KoreaRegionsCache
+import com.wherepaid.app.feature.map.region.RegionKeys
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
 import com.wherepaid.app.core.designsystem.component.floatingShadow
 import com.wherepaid.app.core.designsystem.theme.WherePaidShapes
 import com.wherepaid.app.core.designsystem.theme.WherePaidTheme
@@ -76,8 +83,30 @@ fun MapHomeRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val controller = rememberMapController()
     var selectedPlaceId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // 줌 L1·L2 (개발 참고 §1): 줌 단계는 카메라 줌 레벨로만 정한다.
+    val context = LocalContext.current
+    val shapes by produceState(KoreaRegionsCache.cached) { value = KoreaRegionsCache.get(context) }
+    val zoom = MapZoomLevels.of(controller.zoomLevel)
+    var pickedDistrict by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedDistrict = pickedDistrict?.takeIf { state.regions.district(it) != null }
+        ?: state.regions.districts.firstOrNull()?.key
+    fun districtCenter(key: String?): LatLng = key?.let { shapes?.get(it)?.label } ?: SEOUL_CITY_HALL
+
     MapHomeScreen(
         state = state,
+        region = regionUi(state.regions, zoom, selectedDistrict),
+        onSelectZoom = { target ->
+            when (target) {
+                MapZoom.Store -> {
+                    val place = selectedDistrict?.let { state.regions.district(it)?.topPlace }
+                    controller.moveTo(place?.latLng ?: districtCenter(selectedDistrict), STORE_VIEW_ZOOM)
+                }
+                else -> controller.moveTo(districtCenter(selectedDistrict), MapZoomLevels.DISTRICT_VIEW)
+            }
+        },
+        onOpenPlace = { selectedPlaceId = it },
+        onShowCountry = { controller.moveTo(KOREA_CENTER, MapZoomLevels.COUNTRY_VIEW) },
         selectableMonths = viewModel.selectableMonths,
         onSelectMonth = viewModel::selectMonth,
         onOpenOnline = { onOpenOnline(state.month) },
@@ -100,6 +129,30 @@ fun MapHomeRoute(
                 },
                 modifier = mapModifier,
                 contentPaddingTopDp = SUMMARY_CARD_SPACE_DP,
+                regionOverlay = RegionOverlay(
+                    shapes = shapes,
+                    zoom = zoom,
+                    provinceLevels = state.regions.provinceLevels,
+                    districtLevels = state.regions.districtLevels,
+                    labels = state.regions.labels(zoom, selectedDistrict),
+                    selectedDistrict = selectedDistrict,
+                ),
+                onMapTap = { point ->
+                    val regions = shapes ?: return@KakaoMapLayer
+                    when (zoom) {
+                        // 시·도를 누르면 그 시·도의 1위 구로 L2
+                        MapZoom.Country -> regions.provinces.firstOrNull { it.contains(point) }?.let { province ->
+                            val top = state.regions.districts.firstOrNull { RegionKeys.provinceOf(it.key) == province.key }
+                            top?.let { pickedDistrict = it.key }
+                            controller.moveTo(top?.let { districtCenter(it.key) } ?: province.label, MapZoomLevels.DISTRICT_VIEW)
+                        }
+                        // 구를 누르면 지역 카드 + 경계 강조 (쓴 돈이 있는 구만)
+                        MapZoom.District -> regions.districts
+                            .firstOrNull { it.contains(point) && state.regions.district(it.key) != null }
+                            ?.let { pickedDistrict = it.key }
+                        MapZoom.Store -> Unit
+                    }
+                },
             )
         },
     )
@@ -125,6 +178,10 @@ fun MapHomeRoute(
 @Composable
 fun MapHomeScreen(
     state: MapHomeUiState,
+    region: RegionUi,
+    onSelectZoom: (MapZoom) -> Unit,
+    onOpenPlace: (String) -> Unit,
+    onShowCountry: () -> Unit,
     selectableMonths: List<YearMonth>,
     onSelectMonth: (YearMonth) -> Unit,
     onOpenOnline: () -> Unit,
@@ -145,6 +202,19 @@ fun MapHomeScreen(
             SummaryCard(state, selectableMonths, onSelectMonth, onOpenOnline)
             state.banner?.let { MapHomeBanner(it, state.arrivedReport, onBannerAction) }
             if (!state.isEmpty) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        region.caption.orEmpty(),
+                        style = WherePaidTheme.typography.label13,
+                        color = WherePaidTheme.colors.textTertiary,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    )
+                    SegmentedToggle(
+                        options = listOf("동네", "매장"),
+                        selectedIndex = if (region.zoom == MapZoom.Store) 1 else 0,
+                        onSelect = { onSelectZoom(if (it == 0) MapZoom.District else MapZoom.Store) },
+                    )
+                }
                 ZoomControls(onZoomIn, onZoomOut, Modifier.align(Alignment.End))
             }
         }
@@ -153,7 +223,19 @@ fun MapHomeScreen(
             EmptyCard(state.month, state.autoRecordEnabled, Modifier.align(Alignment.Center).padding(horizontal = 32.dp))
         }
 
-        if (state.needsPlaceCount > 0) {
+        if (!state.isEmpty && region.zoom != MapZoom.Store) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    RegionLegend(Modifier.weight(1f).padding(start = 4.dp))
+                    region.outside?.let { OutsideChip(it, onShowCountry) }
+                }
+                region.districtCard?.let { DistrictCard(it, onOpenPlace) }
+                if (region.zoom == MapZoom.Country && region.provinceRows.isNotEmpty()) ProvinceCard(region.provinceRows)
+            }
+        } else if (state.needsPlaceCount > 0) {
             CountPill(
                 count = state.needsPlaceCount,
                 text = "장소 확인이 필요한 결제",
@@ -287,6 +369,15 @@ fun MapPlaceholder(modifier: Modifier = Modifier) {
     Box(modifier.background(WherePaidTheme.colors.mapBackground))
 }
 
+/** 결제가 없을 때 [동네]의 기준: 서울시청. */
+private val SEOUL_CITY_HALL = LatLng(37.5665, 126.9780)
+
+/** L1 전국을 볼 때 카메라 중심. */
+private val KOREA_CENTER = LatLng(36.35, 127.85)
+
+/** [매장] 토글의 줌 (L3). */
+private const val STORE_VIEW_ZOOM = 15
+
 /** 카드와 배너가 차지하는 위쪽 높이 (카메라를 맞출 때 피한다). */
 private const val SUMMARY_CARD_SPACE_DP = 160
 
@@ -295,12 +386,12 @@ private const val SUMMARY_CARD_SPACE_DP = 160
 private val previewMonth = YearMonth.of(2026, 10)
 
 @Composable
-private fun Preview(signals: MapSignals = MapSignals(), empty: Boolean = false) {
+private fun Preview(signals: MapSignals = MapSignals(), empty: Boolean = false, zoom: MapZoom = MapZoom.Store) {
     val transactions = if (empty) emptyList() else SampleData.transactions(previewMonth)
     val needs = transactions.count { it.needsPlace }
     val state = toMapHomeUiState(previewMonth, transactions, needs, signals)
     WherePaidTheme {
-        MapHomeScreen(state, listOf(previewMonth), {}, {}, {}, {}, {}, {})
+        MapHomeScreen(state, regionUi(state.regions, zoom, state.regions.districts.firstOrNull()?.key), {}, {}, {}, listOf(previewMonth), {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -327,3 +418,11 @@ private fun MapHomeReportPreview() = Preview(MapSignals(arrivedReport = previewM
 @Preview(name = "오프라인 (60:215)", showBackground = true, widthDp = 360, heightDp = 728)
 @Composable
 private fun MapHomeOfflinePreview() = Preview(MapSignals(isOnline = false))
+
+@Preview(name = "줌 L2 동네 (63:29)", showBackground = true, widthDp = 360, heightDp = 728)
+@Composable
+private fun MapHomeDistrictPreview() = Preview(zoom = MapZoom.District)
+
+@Preview(name = "줌 L1 전국 (71:20)", showBackground = true, widthDp = 360, heightDp = 728)
+@Composable
+private fun MapHomeCountryPreview() = Preview(zoom = MapZoom.Country)

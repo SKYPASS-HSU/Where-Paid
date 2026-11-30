@@ -59,6 +59,36 @@ class MapPinBitmaps(
         labelShadow = false,
     )
 
+    /**
+     * 지역 이름표 (개발 참고 §4): 흰 알약(모서리 9, 약한 그림자) · 이름 11 SemiBold · 금액 11 Bold 진한 빨강.
+     * "성동구 8.6만". 지도 좌표가 알약 가운데에 온다 ([PinBitmap.anchorY] = 0.5).
+     */
+    fun regionLabel(name: String, amount: String): PinBitmap {
+        val shadowPad = px(4f)
+        val namePaint = textPaint(type.label11, semibold, colors.textPrimary).apply { textAlign = Paint.Align.LEFT }
+        val amountPaint = textPaint(type.label11, bold, colors.regionScale.last()).apply { textAlign = Paint.Align.LEFT }
+        val gap = px(4f)
+        val nameWidth = namePaint.measureText(name)
+        val pillWidth = px(7f) * 2 + nameWidth + gap + amountPaint.measureText(amount)
+        val pillHeight = textHeight(namePaint) + px(3f) * 2
+        val bitmap = Bitmap.createBitmap(
+            ceil(pillWidth + shadowPad * 2).toInt(),
+            ceil(pillHeight + shadowPad * 2).toInt(),
+            Bitmap.Config.ARGB_8888,
+        )
+        val canvas = Canvas(bitmap)
+        val rect = RectF(shadowPad, shadowPad, shadowPad + pillWidth, shadowPad + pillHeight)
+        val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.background.toArgb()
+            setShadowLayer(px(2f), 0f, px(1f), android.graphics.Color.argb(46, 0, 0, 0))
+        }
+        canvas.drawRoundRect(rect, px(9f), px(9f), pill)
+        val baseline = rect.centerY() - (namePaint.fontMetrics.ascent + namePaint.fontMetrics.descent) / 2
+        canvas.drawText(name, rect.left + px(7f), baseline, namePaint)
+        canvas.drawText(amount, rect.left + px(7f) + nameWidth + gap, baseline, amountPaint)
+        return PinBitmap(bitmap, anchorY = 0.5f)
+    }
+
     private fun pin(
         diameterDp: Float,
         fill: Color,
