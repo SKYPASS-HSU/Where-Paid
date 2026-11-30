@@ -21,6 +21,8 @@ import com.wherepaid.app.core.model.fake.FakeTransactionRepository
 import com.wherepaid.app.core.model.fake.SampleData
 import com.wherepaid.app.core.place.MerchantNames
 import com.wherepaid.app.core.place.createPlaceResolver
+import com.wherepaid.app.core.report.CachingReportWriter
+import com.wherepaid.app.core.report.SharedPreferencesReportCache
 import com.wherepaid.app.core.report.createReportWriter
 import com.wherepaid.app.feature.map.home.initKakaoMap
 import com.wherepaid.app.pipeline.PaymentPipeline
@@ -118,7 +120,10 @@ class AppContainer(context: Context) {
     val placeResolver: PlaceResolver by lazy { createPlaceResolver() ?: FakePlaceResolver() }
 
     /** local.properties의 wherepaid.relayUrl이 있으면 LLM 중계 서버, 없으면 가짜 칭호·요약. */
-    val reportWriter: ReportWriter by lazy { createReportWriter() ?: FakeReportWriter() }
+    /** 같은 달·같은 집계면 처음 받은 칭호를 계속 쓴다 (부를 때마다 칭호가 바뀌지 않게). */
+    val reportWriter: ReportWriter by lazy {
+        CachingReportWriter(createReportWriter() ?: FakeReportWriter(), SharedPreferencesReportCache(context))
+    }
 
     /**
      * 결제 알림 → 위치 1회 측정 → 저장 → 장소 판정 (분석서 FR-02 판정 순서표), 인터넷이 돌아오면 매칭 대기 재검색.
