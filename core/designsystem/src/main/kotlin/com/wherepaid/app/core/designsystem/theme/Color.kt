@@ -53,6 +53,8 @@ data class WherePaidColors(
 
     /** 오프라인 안내 같은 어두운 토스트. */
     val toast: Color = Color(0xFF4E5968),
+    /** 지도 [동네|매장] 토글 바탕 (S-02 63:40). */
+    val segmentTrack: Color = Color(0xFFE9ECEF),
     /** 리포트 칭호 카드 그라데이션 끝 (시작은 [primary]). */
     val primaryGradientEnd: Color = Color(0xFFFF8E53),
     /** 공유 카드 화면(S-09) 바탕. */

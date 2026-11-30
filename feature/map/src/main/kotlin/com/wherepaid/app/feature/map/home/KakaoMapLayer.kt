@@ -43,7 +43,16 @@ import com.kakao.vectormap.label.LabelStyles
 import com.kakao.vectormap.label.OrderingType
 import com.wherepaid.app.core.designsystem.component.MapPinBitmaps
 import com.wherepaid.app.core.designsystem.component.PinBitmap
+import androidx.compose.ui.graphics.toArgb
+import com.kakao.vectormap.shape.MapPoints
+import com.kakao.vectormap.shape.PolygonOptions
+import com.kakao.vectormap.shape.PolygonStyles
+import com.kakao.vectormap.shape.ShapeLayer
+import com.kakao.vectormap.shape.ShapeLayerOptions
+import com.kakao.vectormap.shape.ShapeManager
+import com.wherepaid.app.core.designsystem.theme.WherePaidColors
 import com.wherepaid.app.core.designsystem.theme.WherePaidTheme
+import com.wherepaid.app.feature.map.region.KoreaRegions
 import com.wherepaid.app.core.model.LatLng
 import com.kakao.vectormap.LatLng as KakaoLatLng
 
@@ -61,9 +70,17 @@ fun initKakaoMap(context: Context, nativeAppKey: String): Boolean {
 class MapController {
     internal var map: KakaoMap? by mutableStateOf(null)
 
+    /** 지금 카메라 줌 레벨. 카메라가 멈출 때마다 바뀐다 (줌 단계 [MapZoomLevels]). */
+    var zoomLevel: Int by mutableStateOf(DEFAULT_ZOOM)
+        internal set
+
     fun zoomIn() = map?.moveCamera(CameraUpdateFactory.zoomIn(), CameraAnimation.from(200))
 
     fun zoomOut() = map?.moveCamera(CameraUpdateFactory.zoomOut(), CameraAnimation.from(200))
+
+    /** [동네|매장] 토글, 지역 누르기, "○○ 밖 n건" 칩. 손가락 줌과 같은 결과가 되게 카메라만 움직인다. */
+    fun moveTo(center: LatLng, zoomLevel: Int) =
+        map?.moveCamera(CameraUpdateFactory.newCenterPosition(center.toKakao(), zoomLevel), CameraAnimation.from(300))
 }
 
 @Composable
@@ -92,6 +109,10 @@ fun KakaoMapLayer(
     onPinClick: (MapPin) -> Unit,
     modifier: Modifier = Modifier,
     contentPaddingTopDp: Int = 0,
+    /** 줌 L1·L2 지역 색칠. null이면 그리지 않는다 (경계 데이터를 읽는 중). */
+    regionOverlay: RegionOverlay? = null,
+    /** 지도 빈 곳(핀이 아닌 곳)을 눌렀을 때. L1·L2에서 지역을 고르는 데 쓴다. */
+    onMapTap: (LatLng) -> Unit = {},
 ) {
     if (!KakaoMapSdk.isInitialized()) {
         MapUnavailable(MapProblem.NoKey, modifier)
@@ -102,6 +123,7 @@ fun KakaoMapLayer(
     val density = LocalDensity.current
     var problem by remember { mutableStateOf<MapProblem?>(null) }
     val currentOnPinClick by rememberUpdatedState(onPinClick)
+    val currentOnMapTap by rememberUpdatedState(onMapTap)
     val bitmaps = remember(context) { MapPinBitmaps(context) }
     val pinCache = remember(bitmaps) { mutableMapOf<String, PinBitmap>() }
     var fittedKey by remember { mutableStateOf<Any?>(null) }
@@ -126,9 +148,18 @@ fun KakaoMapLayer(
 
                     override fun onMapReady(map: KakaoMap) {
                         map.setOnLabelClickListener { _, _, label ->
-                            (label.tag as? MapPin)?.let { currentOnPinClick(it) }
+                            when (val tag = label.tag) {
+                                is MapPin -> currentOnPinClick(tag)
+                                // 지역 이름표를 누르면 그 지역을 누른 것과 같다
+                                is LatLng -> currentOnMapTap(tag)
+                            }
                             true
                         }
+                        map.setOnMapClickListener { _, latLng, _, _ ->
+                            currentOnMapTap(LatLng(latLng.latitude, latLng.longitude))
+                        }
+                        map.setOnCameraMoveEndListener { _, position, _ -> controller.zoomLevel = position.zoomLevel }
+                        controller.zoomLevel = map.zoomLevel
                         controller.map = map
                     }
                 },
@@ -173,6 +204,34 @@ fun KakaoMapLayer(
                     .setClickable(true)
                     // 큰 핀이 작은 핀 위에, 느낌표 핀은 맨 위에
                     .setRank(if (pin is MapPin.Store) pin.total else Long.MAX_VALUE),
+            )
+        }
+    }
+
+    // 지역 색칠은 줌 단계·그 달 값이 바뀔 때만 다시 그린다 (고른 구가 바뀔 때는 테두리만)
+    val shapes = regionOverlay?.shapes
+    val zoom = regionOverlay?.zoom ?: MapZoom.Store
+    LaunchedEffect(map, zoom) { map?.pinLayer()?.setVisible(zoom == MapZoom.Store) }
+    LaunchedEffect(map, shapes, zoom, regionOverlay?.provinceLevels, regionOverlay?.districtLevels) {
+        if (map != null) drawRegionFills(map, regionOverlay, density.density)
+    }
+    LaunchedEffect(map, shapes, zoom, regionOverlay?.selectedDistrict) {
+        if (map != null) drawSelectedOutline(map, regionOverlay, density.density)
+    }
+    LaunchedEffect(map, shapes, regionOverlay?.labels) {
+        val labels = map?.regionLabelLayer() ?: return@LaunchedEffect
+        labels.removeAll()
+        val overlay = regionOverlay ?: return@LaunchedEffect
+        overlay.labels.forEachIndexed { i, label ->
+            val shape = overlay.shapes?.get(label.key) ?: return@forEachIndexed
+            val bitmap = bitmaps.regionLabel(label.name, label.amount)
+            labels.addLabel(
+                LabelOptions.from(shape.label.toKakao())
+                    .setStyles(LabelStyles.from(LabelStyle.from(bitmap.bitmap).setAnchorPoint(0.5f, 0.5f).setApplyDpScale(false)))
+                    // 겹치면 순위 낮은 이름표를 숨기고, 선택한 지역은 항상 보인다 (개발 참고 §4)
+                    .setRank(if (label.selected) Long.MAX_VALUE else (overlay.labels.size - i).toLong())
+                    .setTag(shape.label)
+                    .setClickable(true),
             )
         }
     }
@@ -225,6 +284,73 @@ private fun KakaoMap.pinLayer(): LabelLayer? {
             .setOrderingType(OrderingType.Rank),
     )
 }
+
+/** 줌 L1·L2에 칠할 것. [shapes]는 [KoreaRegions.load]로 한 번 읽어 둔다. */
+data class RegionOverlay(
+    val shapes: KoreaRegions?,
+    val zoom: MapZoom,
+    val provinceLevels: Map<String, Int>,
+    val districtLevels: Map<String, Int>,
+    val labels: List<RegionLabel>,
+    /** L2에서 고른 구. 테두리를 진하게 (#191F28 2.4dp). */
+    val selectedDistrict: String?,
+)
+
+/**
+ * L1은 시·도, L2는 시·군·구를 색칠 단계대로 채운다 (개발 참고 §3: 경계선 흰색 1dp). L3에서는 지운다.
+ */
+private fun drawRegionFills(map: KakaoMap, overlay: RegionOverlay?, density: Float) {
+    val layer = map.shapeLayer(REGION_SHAPE_LAYER_ID, zOrder = ShapeManager.DEFAULT_Z_ORDER) ?: return
+    layer.removeAll()
+    val shapes = overlay?.shapes ?: return
+    val (regions, levels) = when (overlay.zoom) {
+        MapZoom.Country -> shapes.provinces to overlay.provinceLevels
+        MapZoom.District -> shapes.districts to overlay.districtLevels
+        MapZoom.Store -> return
+    }
+    val colors = WherePaidColors()
+    val border = colors.background.toArgb()
+    regions.groupBy { levels[it.key] ?: 0 }.forEach { (level, group) ->
+        val style = PolygonStyles.from(colors.regionScale[level].toArgb(), density, border)
+        layer.addPolygons(group.flatMap { it.rings }, style)
+    }
+}
+
+/** L2에서 고른 구의 테두리 (#191F28 2.4dp). 채움 레이어 위 별도 레이어. */
+private fun drawSelectedOutline(map: KakaoMap, overlay: RegionOverlay?, density: Float) {
+    val layer = map.shapeLayer(REGION_OUTLINE_LAYER_ID, zOrder = ShapeManager.DEFAULT_Z_ORDER + 1) ?: return
+    layer.removeAll()
+    if (overlay?.zoom != MapZoom.District) return
+    val rings = overlay.shapes?.get(overlay.selectedDistrict ?: return)?.rings ?: return
+    val style = PolygonStyles.from(android.graphics.Color.TRANSPARENT, 2.4f * density, WherePaidColors().inverseSurface.toArgb())
+    layer.addPolygons(rings, style)
+}
+
+/** 비동기로 넣는다 (동기 addPolygon은 테두리마다 그리기를 기다려서 수백 개면 수 초가 걸린다). */
+private fun ShapeLayer.addPolygons(rings: List<List<LatLng>>, style: PolygonStyles) {
+    rings.forEach { ring ->
+        addPolygon(PolygonOptions.from(MapPoints.fromLatLng(ring.map { it.toKakao() }), style)) { _, _ -> }
+    }
+}
+
+private fun KakaoMap.shapeLayer(id: String, zOrder: Int): ShapeLayer? {
+    val manager = shapeManager ?: return null
+    return manager.getLayer(id) ?: manager.addLayer(ShapeLayerOptions.from(id, zOrder))
+}
+
+private fun KakaoMap.regionLabelLayer(): LabelLayer? {
+    val manager = labelManager ?: return null
+    return manager.getLayer(REGION_LABEL_LAYER_ID) ?: manager.addLayer(
+        LabelLayerOptions.from(REGION_LABEL_LAYER_ID)
+            // 이름표끼리만 겹침을 따져 순위 낮은 것을 숨긴다 (지도 POI와는 다투지 않음)
+            .setCompetitionType(CompetitionType.Same)
+            .setOrderingType(OrderingType.Rank),
+    )
+}
+
+private const val REGION_SHAPE_LAYER_ID = "wherepaid-regions"
+private const val REGION_OUTLINE_LAYER_ID = "wherepaid-region-outline"
+private const val REGION_LABEL_LAYER_ID = "wherepaid-region-labels"
 
 private fun MapPin.cacheKey(selected: Boolean): String = when (this) {
     is MapPin.Store -> "store|$amount|$name|$diameterDp|$selected"

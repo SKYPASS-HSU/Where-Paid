@@ -42,4 +42,5 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.json) // 경계 데이터 테스트: 안드로이드 org.json은 JVM 테스트에서 비어 있다
 }

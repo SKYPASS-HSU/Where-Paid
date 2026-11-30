@@ -147,3 +147,49 @@ private fun MapOverlaysPreview() {
         }
     }
 }
+
+/** 지도 줌 토글 [동네 | 매장] (S-02 63:40). 고른 칸은 흰 바탕. */
+@Composable
+fun SegmentedToggle(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val colors = WherePaidTheme.colors
+    val type = WherePaidTheme.typography
+    Row(
+        modifier.clip(WherePaidShapes.medium).background(colors.segmentTrack).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEachIndexed { i, option ->
+            val selected = i == selectedIndex
+            val shape = RoundedCornerShape(9.dp)
+            Box(
+                Modifier
+                    .then(if (selected) Modifier.shadow(2.dp, shape) else Modifier)
+                    .clip(shape)
+                    .background(if (selected) colors.background else Color.Transparent)
+                    .clickable(role = Role.Tab) { onSelect(i) }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    option,
+                    style = if (selected) type.label13 else type.caption13Medium,
+                    color = if (selected) colors.textPrimary else colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+/** 지역 색칠 범례: 적게 ■■■■■ 많이 (S-02 63:119). */
+@Composable
+fun RegionLegend(modifier: Modifier = Modifier) {
+    val colors = WherePaidTheme.colors
+    val type = WherePaidTheme.typography
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("적게", style = type.caption12Medium, color = colors.textSecondary)
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            colors.regionScale.drop(1).forEach { color ->
+                Box(Modifier.width(22.dp).height(8.dp).clip(RoundedCornerShape(2.dp)).background(color))
+            }
+        }
+        Text("많이", style = type.caption12Medium, color = colors.textSecondary)
+    }
+}
