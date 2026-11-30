@@ -99,8 +99,6 @@ fun ReportRoute(
             month = state.month,
             neighborhood = ready.neighborhood,
             title = ready.title,
-            levels = state.districtLevels,
-            topDistricts = state.districts.map { it.name },
             onDismiss = { sharing = false },
         )
     }

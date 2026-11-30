@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
-import { BadRequest, buildUserPrompt, extractReport, parseReportRequest } from '../src/report.js';
+import { BadRequest, LIMITS, SYSTEM_PROMPT, buildUserPrompt, extractReport, geminiRequestBody, parseReportRequest } from '../src/report.js';
 
 // 가짜 집계. 실제 결제 기록이 아니다.
 const valid = () => ({
@@ -63,6 +63,15 @@ test('프롬프트에는 집계 숫자만 들어간다', () => {
   assert.match(prompt, /"카페": 21,000원, 16%, 5건/);
   assert.ok(prompt.indexOf('카페') < prompt.indexOf('편의점')); // 큰 카테고리부터
   assert.match(buildUserPrompt(parseReportRequest({ ...valid(), categories: [], previousMonthTotal: null })), /기록 없음/);
+});
+
+test('칭호는 10자 이내, 달·숫자 없이 쓰라고 시킨다 (자르는 한도 12자보다 짧게)', () => {
+  assert.ok(LIMITS.titleTarget < LIMITS.titleMax);
+  assert.match(SYSTEM_PROMPT, /공백 포함 10자 이내/);
+  assert.match(SYSTEM_PROMPT, /달·날짜·숫자·금액을 넣지 않는다/);
+  const schema = geminiRequestBody(parseReportRequest(valid())).generationConfig.responseSchema;
+  assert.match(schema.properties.title.description, /10자 이내/);
+  assert.deepEqual(schema.required, ['title', 'summary']);
 });
 
 test('Gemini 응답에서 칭호와 요약을 꺼내고 길이를 자른다', () => {

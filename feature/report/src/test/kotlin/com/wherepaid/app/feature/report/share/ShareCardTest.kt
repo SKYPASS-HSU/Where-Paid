@@ -3,6 +3,7 @@ package com.wherepaid.app.feature.report.share
 import com.wherepaid.app.core.designsystem.map.SeoulDistrictMap
 import com.wherepaid.app.core.designsystem.map.SeoulDistrictShapes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.YearMonth
@@ -11,21 +12,29 @@ class ShareCardTest {
     private val month = YearMonth.of(2026, 10)
 
     @Test
-    fun `동네 이름은 켰을 때만 칭호 첫 줄`() {
-        val off = ShareCardRules.content(month, "성수동", "카페 순례자", false, emptyMap(), emptyList())
-        val on = ShareCardRules.content(month, "성수동", "카페 순례자", true, emptyMap(), emptyList())
-        val unknown = ShareCardRules.content(month, null, "카페 순례자", true, emptyMap(), emptyList())
+    fun `동네 이름은 켰을 때만 칭호 위 줄`() {
+        val off = ShareCardRules.content(month, "성수동", "카페 순례자", false)
+        val on = ShareCardRules.content(month, "성수동", "카페 순례자", true)
+        val unknown = ShareCardRules.content(month, null, "카페 순례자", true)
 
         assertEquals("2026년 10월의 나는", off.caption)
+        assertNull(off.neighborhood)
         assertEquals(listOf("카페 순례자"), off.titleLines)
         assertEquals(listOf("성수동", "카페 순례자"), on.titleLines)
         assertEquals(listOf("카페 순례자"), unknown.titleLines)
     }
 
     @Test
-    fun `카드에는 1~3위 구 이름만`() {
-        val content = ShareCardRules.content(month, null, "t", false, emptyMap(), listOf("성동구", "성북구", "종로구", "중구"))
-        assertEquals(listOf("성동구", "성북구", "종로구"), content.topDistricts)
+    fun `바뀌는 자리는 년월 동네 칭호`() {
+        val content = ShareCardRules.content(YearMonth.of(2026, 3), "성수동", "카페 순례자", true)
+        assertEquals(2026, content.year)
+        assertEquals(3, content.month)
+        assertEquals("2026.03", content.yearMonth)
+    }
+
+    @Test
+    fun `칭호 카드 시안은 8종`() {
+        assertEquals(8, TitleCardStyle.entries.size)
     }
 
     @Test
