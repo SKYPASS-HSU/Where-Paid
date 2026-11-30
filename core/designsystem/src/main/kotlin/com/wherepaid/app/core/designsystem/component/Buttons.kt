@@ -31,9 +31,10 @@ enum class ButtonSize(val height: Dp) { Large(54.dp), Medium(48.dp), Small(40.dp
 
 /**
  * 버튼 색 종류.
+ * [OnDark]는 어두운 바탕 위 흰 버튼: S-09 [인스타그램 스토리로 공유하기].
  * [Muted]는 회색 바탕에 흐린 14 글자: S-04의 [온라인 결제예요] [여기 아니에요]처럼 덜 권하는 선택지.
  */
-enum class ButtonStyle { Primary, Secondary, Danger, Muted }
+enum class ButtonStyle { Primary, Secondary, Danger, Muted, OnDark }
 
 @Composable
 fun WherePaidButton(
@@ -51,6 +52,7 @@ fun WherePaidButton(
         style == ButtonStyle.Primary -> colors.primary to colors.onPrimary
         style == ButtonStyle.Danger -> colors.danger to colors.onPrimary
         style == ButtonStyle.Muted -> colors.surfaceMuted to colors.textSecondary
+        style == ButtonStyle.OnDark -> colors.background to colors.textPrimary
         else -> colors.surfaceMuted to colors.textPrimary
     }
     val shape = when (size) {
