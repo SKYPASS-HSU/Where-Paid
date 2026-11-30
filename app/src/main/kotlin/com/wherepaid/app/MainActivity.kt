@@ -61,6 +61,7 @@ import com.wherepaid.app.core.designsystem.theme.WherePaidTheme
 import com.wherepaid.app.core.location.LocationPermissions
 import com.wherepaid.app.core.notification.DebugTestNotification
 import com.wherepaid.app.core.notification.NotificationAccess
+import com.wherepaid.app.debug.SampleDataSeeder
 import com.wherepaid.app.core.notification.NotificationPaymentSource
 import com.wherepaid.app.feature.map.candidate.CandidatePickerRoute
 import com.wherepaid.app.feature.map.home.MapBannerKind
@@ -223,6 +224,7 @@ private fun WherePaidNav(container: AppContainer) {
             // Notification → Listener → Parser → PaymentSource 흐름을 확인한다.
             if (BuildConfig.DEBUG) {
                 DebugNotificationPanel(
+                    onAddSampleData = { SampleDataSeeder.seed(container.transactionRepository) },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
@@ -251,9 +253,11 @@ private fun WherePaidNav(container: AppContainer) {
  */
 @Composable
 private fun DebugNotificationPanel(
+    onAddSampleData: suspend () -> Int,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var expanded by rememberSaveable {
@@ -435,6 +439,19 @@ private fun DebugNotificationPanel(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("가짜 포인트")
+                    }
+
+                    // 시연용 샘플 결제(2026년 10·11월)를 이 기기 저장소에 넣는다. 여러 번 눌러도 한 번만 들어간다.
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                val added = onAddSampleData()
+                                lastResult = "샘플 데이터 ${added}건 추가 (10·11월)"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("샘플 데이터 넣기")
                     }
                 }
             }
