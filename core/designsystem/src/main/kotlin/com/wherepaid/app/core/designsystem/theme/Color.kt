@@ -53,6 +53,10 @@ data class WherePaidColors(
 
     /** 오프라인 안내 같은 어두운 토스트. */
     val toast: Color = Color(0xFF4E5968),
+    /** 리포트 칭호 카드 그라데이션 끝 (시작은 [primary]). */
+    val primaryGradientEnd: Color = Color(0xFFFF8E53),
+    /** 넘길 수 없는 달 화살표 "›". */
+    val textDisabled: Color = Color(0xFFD1D6DB),
     /** 다이얼로그 뒤 어둡게. */
     val scrim: Color = Color(0x73000000),
 

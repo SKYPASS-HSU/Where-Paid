@@ -11,12 +11,14 @@ import com.wherepaid.app.core.model.PaymentSource
 import com.wherepaid.app.core.model.PlaceResolver
 import com.wherepaid.app.core.model.ReportArrival
 import com.wherepaid.app.core.model.ReportWriter
+import com.wherepaid.app.core.model.Transaction
 import com.wherepaid.app.core.model.TransactionRepository
 import com.wherepaid.app.core.notification.NotificationPaymentSource
 import com.wherepaid.app.core.notification.NotificationAccessMonitor
 import com.wherepaid.app.core.model.fake.FakePlaceResolver
 import com.wherepaid.app.core.model.fake.FakeReportWriter
 import com.wherepaid.app.core.model.fake.FakeTransactionRepository
+import com.wherepaid.app.core.model.fake.SampleData
 import com.wherepaid.app.core.place.MerchantNames
 import com.wherepaid.app.core.place.createPlaceResolver
 import com.wherepaid.app.core.report.createReportWriter
@@ -53,11 +55,21 @@ val Context.appContainer: AppContainer get() = (applicationContext as WherePaidA
  * 실제 구현이 생기면 해당 줄의 가짜 구현을 바꿔 끼운다.
  */
 class AppContainer(context: Context) {
+    /**
+     * 가짜 데이터 모드의 샘플: 이번 달 + 지난달. 리포트 탭(S-08)은 지난달을 보여 주므로 지난달에도 결제가 있어야 시연할 수 있다.
+     * 두 달 샘플의 id가 겹치지 않게 지난달 것에 접두어를 붙인다.
+     */
+    private fun fakeSample(): List<Transaction> {
+        val thisMonth = YearMonth.now(KOREA_ZONE)
+        return SampleData.transactions(thisMonth) +
+            SampleData.transactions(thisMonth.minusMonths(1)).map { it.copy(id = "last-month-${it.id}") }
+    }
+
     /** local.properties의 wherepaid.useFakeData (기본 true). */
     val usesFakeData: Boolean = BuildConfig.USE_FAKE_DATA
 
     val transactionRepository: TransactionRepository by lazy {
-        if (usesFakeData) FakeTransactionRepository() else createTransactionRepository(context)
+        if (usesFakeData) FakeTransactionRepository(fakeSample()) else createTransactionRepository(context)
     }
 
     /** 첫 실행 온보딩을 끝냈는지. 기기에만 저장하는 작은 설정값이라 SharedPreferences로 둔다. */

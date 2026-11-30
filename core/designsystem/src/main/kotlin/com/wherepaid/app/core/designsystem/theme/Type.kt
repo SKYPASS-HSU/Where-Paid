@@ -37,12 +37,18 @@ data class WherePaidTypography(
     val headline26: TextStyle = style(26.sp, FontWeight.Bold),
     /** 큰 금액 (지도 상단 카드, 온라인 결제 총액) */
     val amount28: TextStyle = style(28.sp, FontWeight.Bold),
+    /** 리포트 "10월에 쓴 돈" 금액 */
+    val amount30: TextStyle = style(30.sp, FontWeight.Bold),
+    /** 리포트 머리글 "10월 리포트" */
+    val title22: TextStyle = style(22.sp, FontWeight.Bold),
     /** 화면 안 큰 제목, 시트 제목, 시트의 합계 금액 */
     val title20: TextStyle = style(20.sp, FontWeight.Bold),
     /** 탭 화면 머리글 ("장소 확인"), 다이얼로그·빈 상태 제목 */
     val title18: TextStyle = style(18.sp, FontWeight.Bold, lineHeight = 1.5f),
     /** 뒤로 가기가 있는 머리글 ("온라인 결제") */
     val header17: TextStyle = style(17.sp, FontWeight.SemiBold),
+    /** 리포트 카드 제목 "가장 많이 쓴 장소" */
+    val title17: TextStyle = style(17.sp, FontWeight.Bold),
     val button16: TextStyle = style(16.sp, FontWeight.SemiBold),
     val body15Strong: TextStyle = style(15.sp, FontWeight.SemiBold),
     val body15Medium: TextStyle = style(15.sp, FontWeight.Medium),
@@ -60,6 +66,8 @@ data class WherePaidTypography(
     val caption12Medium: TextStyle = style(12.sp, FontWeight.Medium),
     val caption12: TextStyle = style(12.sp, FontWeight.Normal),
     /** 지도 핀 이름표, 지역 라벨 */
+    /** 리포트 장소 비율 "19.7%" */
+    val caption11Medium: TextStyle = style(11.sp, FontWeight.Medium),
     val label11: TextStyle = style(11.sp, FontWeight.SemiBold, lineHeight = 1.3f),
     /** 지도 줌 버튼 + − */
     val zoom20: TextStyle = style(20.sp, FontWeight.Medium, lineHeight = 1.3f),
