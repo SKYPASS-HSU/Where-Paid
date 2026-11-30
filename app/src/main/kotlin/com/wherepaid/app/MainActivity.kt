@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -61,12 +60,15 @@ import com.wherepaid.app.core.designsystem.theme.WherePaidTheme
 import com.wherepaid.app.core.location.LocationPermissions
 import com.wherepaid.app.core.notification.DebugTestNotification
 import com.wherepaid.app.core.notification.NotificationAccess
+import com.wherepaid.app.debug.SampleDataSeeder
 import com.wherepaid.app.core.notification.NotificationPaymentSource
 import com.wherepaid.app.feature.map.candidate.CandidatePickerRoute
 import com.wherepaid.app.feature.map.home.MapBannerKind
 import com.wherepaid.app.feature.map.home.MapHomeRoute
+import com.wherepaid.app.feature.map.online.OnlinePaymentsRoute
 import com.wherepaid.app.feature.map.home.MapSignals
-import com.wherepaid.app.feature.onboarding.OnboardingScreen
+import com.wherepaid.app.feature.onboarding.OnboardingPermissions
+import com.wherepaid.app.feature.onboarding.OnboardingRoute
 import com.wherepaid.app.feature.placecheck.PlaceCheckRoute
 import com.wherepaid.app.feature.placecheck.find.FindPlaceRoute
 import com.wherepaid.app.feature.report.ReportRoute
@@ -102,6 +104,10 @@ private object Routes {
 
     /** S-06 매장 찾기. 탭이 아니라 하단 탭 바가 없다. */
     const val FIND_PLACE = "find-place/{transactionId}"
+
+    /** S-07 온라인 결제. 지도 홈에서 고른 달("2026-10"). */
+    const val ONLINE = "online/{month}"
+    fun online(month: java.time.YearMonth) = "online/$month"
     fun findPlace(transactionId: String) = "find-place/$transactionId"
 }
 
@@ -146,7 +152,22 @@ private fun WherePaidNav(container: AppContainer) {
                 modifier = Modifier.padding(innerPadding),
             ) {
                 composable(Routes.ONBOARDING) {
-                    OnboardingScreen(onStart = {
+                    val context = LocalContext.current
+                    val permissions = remember {
+                        OnboardingPermissions(
+                            hasNotificationAccess = { NotificationAccess.isGranted(context) },
+                            hasLocationForeground = { LocationPermissions.hasForeground(context) },
+                            isLocationAlwaysAllowed = { LocationPermissions.isAlwaysAllowed(context) },
+                            backgroundNeedsSettings = LocationPermissions.backgroundNeedsSettings(),
+                            notificationAccessSettings = { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+                            appSettings = { LocationPermissions.appSettingsIntent(context) },
+                            onChanged = {
+                                container.notificationAccess.refresh()
+                                container.locationAccess.refresh()
+                            },
+                        )
+                    }
+                    OnboardingRoute(permissions, onStart = {
                         container.onboardingStore.markDone()
                         navController.navigate(Routes.MAP) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
                     })
@@ -161,14 +182,12 @@ private fun WherePaidNav(container: AppContainer) {
                             container.networkMonitor.isOnline,
                         ) { autoRecord, locationAlways, report, online -> MapSignals(autoRecord, locationAlways, report, online) }
                     }
-                    fun soon(what: String) = Toast.makeText(context, "$what 화면은 준비 중이에요", Toast.LENGTH_SHORT).show()
                     MapHomeRoute(
                         repository = container.transactionRepository,
                         signals = signals,
                         onOpenCandidates = { candidateSheetFor = it },
                         onChangePlace = { navController.navigate(Routes.findPlace(it)) },
-                        // TODO(③): S-07 온라인 결제
-                        onOpenOnline = { soon("온라인 결제") },
+                        onOpenOnline = { month -> navController.navigate(Routes.online(month)) },
                         onOpenPlaceCheck = { navController.navigateToTab(Routes.PLACE_CHECK) },
                         onBannerAction = { kind ->
                             when (kind) {
@@ -210,6 +229,17 @@ private fun WherePaidNav(container: AppContainer) {
                     )
                 }
                 composable(
+                    Routes.ONLINE,
+                    arguments = listOf(navArgument("month") { type = NavType.StringType }),
+                ) { entry ->
+                    OnlinePaymentsRoute(
+                        month = java.time.YearMonth.parse(entry.arguments?.getString("month")),
+                        repository = container.transactionRepository,
+                        onBack = { navController.popBackStack() },
+                        modifier = Modifier.statusBarsPadding(),
+                    )
+                }
+                composable(
                     Routes.FIND_PLACE,
                     arguments = listOf(navArgument("transactionId") { type = NavType.StringType }),
                 ) { entry ->
@@ -227,6 +257,7 @@ private fun WherePaidNav(container: AppContainer) {
             // Notification → Listener → Parser → PaymentSource 흐름을 확인한다.
             if (BuildConfig.DEBUG) {
                 DebugNotificationPanel(
+                    onAddSampleData = { SampleDataSeeder.seed(container.transactionRepository) },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
@@ -255,9 +286,11 @@ private fun WherePaidNav(container: AppContainer) {
  */
 @Composable
 private fun DebugNotificationPanel(
+    onAddSampleData: suspend () -> Int,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var expanded by rememberSaveable {
@@ -439,6 +472,19 @@ private fun DebugNotificationPanel(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("가짜 포인트")
+                    }
+
+                    // 시연용 샘플 결제(2026년 10·11월)를 이 기기 저장소에 넣는다. 여러 번 눌러도 한 번만 들어간다.
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                val added = onAddSampleData()
+                                lastResult = "샘플 데이터 ${added}건 추가 (10·11월)"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("샘플 데이터 넣기")
                     }
                 }
             }

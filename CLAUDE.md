@@ -55,7 +55,7 @@ server/llm-relay     ④ LLM 중계 서버 (Cloudflare Workers, Gradle 밖). 월
 - 월간 리포트 칭호·요약은 `ReportWriter`(④)가 LLM 중계 서버에서 받는다. 요청은 `MonthlyReportRules.request`로 만들고 월 집계만 담는다. 실패하면 `ReportResult.Failed`이고 화면은 집계만 보여 준다.
 - 취소는 별도 거래가 아니라 원래 결제의 `cancellations`에 붙고, 금액은 항상 `netAmount`(취소 반영)를 쓴다. 대상 결제 고르는 규칙은 `CancellationRules`.
 - 저장소 구현(가짜, Room)과 화면이 같이 쓰는 규칙은 `core/model/Rules.kt`의 순수 함수에 둔다 (월 범위는 한국 시간, 월 합계 `MonthSummary`). 규칙을 한쪽 구현에만 쓰지 않는다.
-- `local.properties`의 `wherepaid.useFakeData`(기본 `true`)가 `FakeTransactionRepository`(메모리 샘플)와 Room 구현을 고른다. CI 빌드는 `false`다.
+- `local.properties`의 `wherepaid.useFakeData`(기본 `true`)가 `FakeTransactionRepository`(메모리 샘플)와 Room 구현을 고른다. CI 빌드는 `false`다. Room 모드의 시연용 샘플(2026년 10·11월)은 Debug 빌드 DEV 패널의 [샘플 데이터 넣기](`app`의 `SampleDataSeeder`)로 그 기기에 넣는다.
 - **저장은 확정**: 로그인·앱 서버 없음. 기기 DB(Room)가 유일한 저장소이고 Android 자동 백업(`allowBackup`)으로 보존한다. 앱 밖으로 나가는 것은 분석서 NFR-03의 네 가지(카카오 로컬 API에 가맹점명·좌표, 카카오맵에 화면 좌표, LLM 중계 서버에 월별 집계, 본인 Google 백업)뿐이다. Firebase·원격 DB 의존성을 추가하지 않는다.
 - 중계 서버 주소·토큰은 `local.properties`의 `wherepaid.relayUrl`·`wherepaid.relayToken`(CI는 `WHEREPAID_RELAY_TOKEN` Secret)이다. 주소가 비면 `FakeReportWriter`를 쓴다.
 - LLM 중계 서버(`server/llm-relay`)는 저장하지 않고 본문을 로그로 남기지 않는다. 앱은 월 집계(합계, 건수, 카테고리별 합계)만 보내고 매장 이름·주소·좌표·결제 시각은 보내지 않는다. 요청·응답 형식은 그 폴더의 README가 기준이다. Gemini 키는 Workers 비밀 값과 `.dev.vars`에만 둔다.
