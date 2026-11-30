@@ -47,7 +47,7 @@ object TossNotificationParser {
      *
      * 파싱 규칙을 변경하면 버전을 올린다.
      */
-    const val VERSION = 5
+    const val VERSION = 6
 
     // ---------------------------------------------------------------------
     // 규칙
@@ -125,7 +125,6 @@ object TossNotificationParser {
         listOf(
             "적립",
             "캐시백",
-            "받았어요",
             "혜택으로",
         )
 
@@ -157,6 +156,19 @@ object TossNotificationParser {
         Regex(
             """\(\s*(일시불|할부[^()]*|\d+\s*개월[^()]*)\s*\)\s*$"""
         )
+    /**
+     * 캐시백 알림의 결제 금액 및 가맹점 줄.
+     * 예: "4,000원 결제 | 테스트매장"
+     */
+    private val CASHBACK_PAYMENT_LINE =
+        Regex("""^\d[\d,]*\s*원\s*결제(?:\s*완료)?\s*[|｜]\s*(.+)$""")
+
+    /**
+     * 캐시백 알림의 잔액 및 카드명 줄.
+     * 예: "잔액 250,000원(토스뱅크 체크카드)"
+     */
+    private val CASHBACK_CARD_LINE =
+        Regex("""^잔액\s*[\d,]+\s*원\s*\(([^()]+)\)\s*$""")
 
     // ---------------------------------------------------------------------
     // 파싱
@@ -234,7 +246,17 @@ object TossNotificationParser {
                 kind == TossPaymentKind.CANCEL ||
                 kind == TossPaymentKind.FAILED
             ) {
-                lines
+                val cashback =
+                    if (
+                        kind == TossPaymentKind.PAYMENT &&
+                        title?.contains("캐시백") == true
+                    ) {
+                        parseCashbackCardMerchant(lines)
+                    } else {
+                        null
+                    }
+
+                cashback ?: lines
                     .filter {
                         !AMOUNT.containsMatchIn(it)
                     }
@@ -331,6 +353,41 @@ object TossNotificationParser {
             .groupValues[1]
             .replace(",", "")
             .toLongOrNull()
+    }
+
+
+    /**
+     * 캐시백 알림에서 가맹점과 카드명을 각각 추출한다.
+     */
+    private fun parseCashbackCardMerchant(
+        lines: List<String>,
+    ): TossCardMerchant? {
+
+        val merchant =
+            lines.firstNotNullOfOrNull { line ->
+                CASHBACK_PAYMENT_LINE
+                    .matchEntire(line)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.trim()
+                    ?.ifEmpty { null }
+            } ?: return null
+
+        val cardName =
+            lines.firstNotNullOfOrNull { line ->
+                CASHBACK_CARD_LINE
+                    .matchEntire(line)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.trim()
+                    ?.ifEmpty { null }
+            }
+
+        return TossCardMerchant(
+            cardName = cardName,
+            merchant = merchant,
+            payType = null,
+        )
     }
 
     /**

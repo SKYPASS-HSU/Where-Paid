@@ -446,4 +446,109 @@ class TossNotificationParserTest {
             TossNotificationParser.VERSION >= 2
         )
     }
+    @Test
+    fun `캐시백 결제의 금액 카드명 가맹점을 분리한다`() {
+        val p = TossNotificationParser.parse(
+            title = "100원 캐시백 🎉",
+            text = "4,000원 결제 | 테스트매장\n" +
+                    "잔액 250,000원(토스뱅크 체크카드)",
+            subText = null,
+            bigText = null,
+        )
+
+        assertEquals(TossPaymentKind.PAYMENT, p.kind)
+        assertEquals(4000L, p.amount)
+        assertEquals("토스뱅크 체크카드", p.cardName)
+        assertEquals("테스트매장", p.merchant)
+        assertEquals(false, p.isCancel)
+        assertNull(p.payType)
+    }
+
+    @Test
+    fun `캐시백 상세 내용이 bigText에 있어도 파싱한다`() {
+        val p = TossNotificationParser.parse(
+            title = "200원 캐시백 🎉",
+            text = "5,000원 결제 | 테스트편의점",
+            subText = null,
+            bigText = "5,000원 결제 | 테스트편의점\n" +
+                    "잔액 100,000원(토스뱅크 체크카드)",
+        )
+
+        assertEquals(TossPaymentKind.PAYMENT, p.kind)
+        assertEquals(5000L, p.amount)
+        assertEquals("토스뱅크 체크카드", p.cardName)
+        assertEquals("테스트편의점", p.merchant)
+    }
+
+    @Test
+    fun `캐시백 카드명 정보가 없어도 결제와 가맹점은 읽는다`() {
+        val p = TossNotificationParser.parse(
+            title = "100원 캐시백",
+            text = "4,000원 결제 | 테스트매장",
+            subText = null,
+            bigText = null,
+        )
+
+        assertEquals(TossPaymentKind.PAYMENT, p.kind)
+        assertEquals(4000L, p.amount)
+        assertEquals("테스트매장", p.merchant)
+        assertNull(p.cardName)
+    }
+
+    @Test
+    fun `결제 정보 없는 캐시백 혜택은 결제로 처리하지 않는다`() {
+        val p = TossNotificationParser.parse(
+            title = "100원 캐시백",
+            text = "캐시백 혜택으로 100원 받았어요",
+            subText = null,
+            bigText = null,
+        )
+
+        assertEquals(TossPaymentKind.POINT, p.kind)
+        assertNull(p.merchant)
+        assertNull(p.cardName)
+    }
+    @Test
+    fun `송금 받음 알림은 포인트가 아닌 OTHER로 분류한다`() {
+        val p = TossNotificationParser.parse(
+            title = "10,000원 받았어요",
+            text = null,
+            subText = null,
+            bigText = null,
+        )
+
+        assertEquals(TossPaymentKind.OTHER, p.kind)
+        assertNull(p.isCancel)
+        assertNull(p.cardName)
+        assertNull(p.merchant)
+    }
+
+    @Test
+    fun `송금 알림에 잔액이 포함되어도 결제로 처리하지 않는다`() {
+        val p = TossNotificationParser.parse(
+            title = "10,000원 받았어요",
+            text = "테스트사용자\n잔액 100,000원",
+            subText = null,
+            bigText = null,
+        )
+
+        assertEquals(TossPaymentKind.OTHER, p.kind)
+        assertEquals(10000L, p.amount)
+        assertNull(p.isCancel)
+        assertNull(p.merchant)
+    }
+
+    @Test
+    fun `받았어요 문구가 있어도 명시적인 포인트 적립은 POINT`() {
+        val p = TossNotificationParser.parse(
+            title = "포인트 적립",
+            text = "10원 받았어요",
+            subText = null,
+            bigText = null,
+        )
+
+        assertEquals(TossPaymentKind.POINT, p.kind)
+        assertEquals(10L, p.amount)
+        assertNull(p.isCancel)
+    }
 }
