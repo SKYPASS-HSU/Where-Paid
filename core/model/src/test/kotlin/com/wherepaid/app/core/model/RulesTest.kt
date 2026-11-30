@@ -79,6 +79,49 @@ class RulesTest {
     }
 
     @Test
+    fun `카카오 주소에서 시도 시군구 동을 뽑는다`() {
+        assertEquals(Region("서울특별시", "성동구", "성수동"), Regions.fromAddress("서울 성동구 성수동2가 280"))
+        assertEquals(Region("경기도", "성남시 분당구", "정자동"), Regions.fromAddress("경기 성남시 분당구 정자동 1"))
+        // 정식 이름으로 와도 받는다
+        assertEquals(Region("서울특별시", "종로구", "종로"), Regions.fromAddress("서울특별시 종로구 종로1가 1"))
+        // 도로명 주소는 동이 없다
+        assertEquals(Region("서울특별시", "성동구", null), Regions.fromAddress("서울 성동구 아차산로 100"))
+        // 시·도를 모르는 주소
+        assertNull(Regions.fromAddress("샘플로 1"))
+        assertNull(Regions.fromAddress(""))
+        assertNull(Regions.fromAddress(null))
+    }
+
+    @Test
+    fun `지도 핀이 되면 매장 주소로 행정구역을 채운다`() {
+        val pending = sample.first { it.status == PlaceStatus.PENDING_SEARCH }
+        val store = Place("kakao-1", "CU 영등포아크로타워점", LatLng(37.52, 126.90), "편의점", "서울 영등포구 여의도동 1")
+
+        val matched = PlaceTransitions.applyMatch(pending, PlaceStatus.MAPPED, store, emptyList(), null)
+        assertEquals(Region("서울특별시", "영등포구", "여의도동"), matched.region)
+
+        val chosen = PlaceTransitions.choosePlace(pending, store)
+        assertEquals(Region("서울특별시", "영등포구", "여의도동"), chosen.region)
+    }
+
+    @Test
+    fun `지도 핀이 아니거나 주소를 모르면 행정구역을 그대로 둔다`() {
+        val pending = sample.first { it.status == PlaceStatus.PENDING_SEARCH }
+        val noAddress = Place("kakao-2", "CU", LatLng(37.52, 126.90), "편의점", null)
+        val withAddress = noAddress.copy(address = "서울 영등포구 여의도동 1")
+
+        assertEquals(pending.region, PlaceTransitions.choosePlace(pending, noAddress).region)
+        assertEquals(
+            pending.region,
+            PlaceTransitions.applyMatch(pending, PlaceStatus.AMBIGUOUS, null, listOf(withAddress, noAddress), null).region,
+        )
+        assertEquals(
+            pending.region,
+            PlaceTransitions.applyMatch(pending, PlaceStatus.UNMATCHED, null, emptyList(), UnmatchedReason.NO_RESULT).region,
+        )
+    }
+
+    @Test
     fun `가장 많이 쓴 동은 지도 핀 결제의 취소 반영 합계로 고른다`() {
         val seongsu = Region("서울특별시", "성동구", "성수동")
         val samseon = Region("서울특별시", "성북구", "삼선동")
