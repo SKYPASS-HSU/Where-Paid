@@ -163,6 +163,28 @@ class MapPinBitmaps(
         return PinBitmap(bitmap, anchorY = cy / height)
     }
 
+    /**
+     * 매장 찾기(S-06) 지도의 번호 핀 (28dp): 목록 번호와 같다. 고른 매장은 주황 바탕 흰 글자,
+     * 나머지는 흰 바탕 회색 테두리. 지도 좌표가 원 가운데에 온다.
+     */
+    fun numberPin(number: Int, selected: Boolean): PinBitmap {
+        val shadowPad = px(4f)
+        val diameter = px(28f) // 목록 번호 뱃지와 같은 크기
+        val size = ceil(diameter + shadowPad * 2).toInt()
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val c = size / 2f
+        canvas.drawCircle(c, c, diameter / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = (if (selected) colors.background else colors.border).toArgb()
+            setShadowLayer(px(3f), 0f, px(1.5f), android.graphics.Color.argb(46, 0, 0, 0))
+        })
+        canvas.drawCircle(c, c, diameter / 2 - px(2f), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = (if (selected) colors.primary else colors.background).toArgb()
+        })
+        drawCentered(canvas, number.toString(), textPaint(type.badge12, bold, if (selected) colors.onPrimary else colors.textPrimary), c, c)
+        return PinBitmap(bitmap, anchorY = 0.5f)
+    }
+
     private fun textPaint(style: TextStyle, face: Typeface, color: Color) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = face
         textSize = style.fontSize.value * scaledDensity

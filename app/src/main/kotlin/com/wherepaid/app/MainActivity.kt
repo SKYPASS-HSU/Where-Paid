@@ -68,6 +68,7 @@ import com.wherepaid.app.core.notification.NotificationPaymentSource
 import com.wherepaid.app.feature.map.candidate.CandidatePickerRoute
 import com.wherepaid.app.feature.map.home.MapBannerKind
 import com.wherepaid.app.feature.map.home.MapHomeRoute
+import com.wherepaid.app.feature.map.picker.PlacePickerMap
 import com.wherepaid.app.feature.map.home.KakaoMapSurface
 import com.wherepaid.app.feature.map.home.rememberKakaoMapHolder
 import com.wherepaid.app.feature.map.online.OnlinePaymentsRoute
@@ -266,6 +267,9 @@ private fun WherePaidNav(container: AppContainer) {
                         resolver = container.placeResolver,
                         onFinished = { navController.popBackStack() },
                         modifier = Modifier.statusBarsPadding(),
+                        map = { places, selectedId, onSelect, mapModifier ->
+                            PlacePickerMap(places, selectedId, onSelect, mapModifier)
+                        },
                     )
                 }
             }

@@ -45,13 +45,21 @@ import com.wherepaid.app.core.designsystem.component.StateBlock
 import com.wherepaid.app.core.designsystem.component.WherePaidButton
 import com.wherepaid.app.core.designsystem.theme.WherePaidShapes
 import com.wherepaid.app.core.designsystem.theme.WherePaidTheme
+import com.wherepaid.app.core.model.Place
 import com.wherepaid.app.core.model.PlaceResolver
 import com.wherepaid.app.core.model.TransactionRepository
 import com.wherepaid.app.core.model.fake.SampleData
 
 /**
+ * 매장 찾기 지도 자리. 검색 결과(목록 번호, 매장), 고른 매장 id, 핀을 눌렀을 때.
+ * 실제 카카오맵은 :feature:map에 있어서 앱 내비게이션이 넣어 준다 (feature끼리 의존하지 않는다).
+ */
+typealias FindPlaceMapSlot = @Composable (places: List<Pair<Int, Place>>, selectedId: String?, onSelect: (String) -> Unit, modifier: Modifier) -> Unit
+
+/**
  * S-06 매장 찾기 (+ D-02 등록 전 나가기). 탭이 아닌 화면이라 하단 탭 바가 없다.
  * @param onFinished 등록했거나 나갔을 때. 이전 화면으로 돌아간다.
+ * @param map 실제 지도. 없으면 결과 좌표를 비율대로 찍은 자리만 보여 준다.
  */
 @Composable
 fun FindPlaceRoute(
@@ -60,6 +68,7 @@ fun FindPlaceRoute(
     resolver: PlaceResolver,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    map: FindPlaceMapSlot? = null,
 ) {
     val viewModel: FindPlaceViewModel = viewModel(key = "find-$transactionId") {
         FindPlaceViewModel(repository, resolver, transactionId)
@@ -79,6 +88,7 @@ fun FindPlaceRoute(
         onOnline = viewModel::markOnline,
         onForgot = viewModel::markForgotten,
         modifier = modifier,
+        map = map,
     )
     if (state.showLeaveDialog) {
         val name = state.selected?.place?.name.orEmpty()
@@ -107,6 +117,7 @@ fun FindPlaceScreen(
     onOnline: () -> Unit,
     onForgot: () -> Unit,
     modifier: Modifier = Modifier,
+    map: FindPlaceMapSlot? = null,
 ) {
     val colors = WherePaidTheme.colors
     val type = WherePaidTheme.typography
@@ -128,7 +139,12 @@ fun FindPlaceScreen(
             )
             SearchField(state.query, onQueryChange, onSearch)
         }
-        MiniMap(state, onSelect)
+        if (map != null && state.results != SearchResults.Offline) {
+            val found = (state.results as? SearchResults.Found)?.places.orEmpty()
+            map(found.map { it.number to it.place }, state.selectedId, onSelect, Modifier.fillMaxWidth().height(MAP_HEIGHT))
+        } else {
+            MiniMap(state, onSelect)
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val results = state.results) {
                 SearchResults.Idle -> Unit
@@ -165,7 +181,7 @@ fun FindPlaceScreen(
         // 오프라인·로딩 중에는 온라인 전환도 숨긴다 (시안 61:2, 61:66).
         if (state.results != SearchResults.Loading && state.results != SearchResults.Offline) {
             Column(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().padding(top = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -222,15 +238,15 @@ private fun NumberBadge(number: Int, selected: Boolean) {
 }
 
 /**
- * 검색 결과 위치를 보여주는 작은 지도 자리 (높이 200).
- * TODO(③): 카카오맵 SDK가 붙으면 실제 지도로 바꾼다. 지금은 결과 좌표를 칸 안에 비율대로 찍기만 한다.
+ * 검색 결과 위치를 보여주는 작은 지도 자리 (높이 200). 실제 지도([FindPlaceMapSlot])가 없을 때
+ * (미리보기, 오프라인)만 쓴다. 결과 좌표를 칸 안에 비율대로 찍는다.
  */
 @Composable
 private fun MiniMap(state: FindPlaceUiState, onSelect: (String) -> Unit) {
     val colors = WherePaidTheme.colors
     val results = state.results
     val background = if (results == SearchResults.Loading || results == SearchResults.Offline) colors.border else colors.mapBackground
-    BoxWithConstraints(Modifier.fillMaxWidth().height(200.dp).background(background)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(MAP_HEIGHT).background(background)) {
         if (results == SearchResults.Offline) {
             Text(
                 "지도를 불러올 수 없어요",
@@ -276,6 +292,8 @@ private fun MapPin(number: Int, selected: Boolean, modifier: Modifier) {
         )
     }
 }
+
+private val MAP_HEIGHT = 200.dp
 
 // --- 시안 상태별 미리보기 ---
 
