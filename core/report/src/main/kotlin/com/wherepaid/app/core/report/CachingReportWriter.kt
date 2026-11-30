@@ -32,6 +32,9 @@ class CachingReportWriter(
 interface ReportCache {
     fun get(month: String): CachedReport?
     fun put(month: String, report: CachedReport)
+
+    /** 모두 지운다 ([데이터 초기화]). */
+    fun clear()
 }
 
 /** [request]는 그 칭호를 받을 때 보낸 집계 (서버 요청 본문 그대로). 같을 때만 다시 쓴다. */
@@ -54,6 +57,10 @@ class SharedPreferencesReportCache(context: Context) : ReportCache {
             .putString("$month.title", report.title)
             .putString("$month.summary", report.summary)
             .apply()
+    }
+
+    override fun clear() {
+        prefs.edit().clear().apply()
     }
 
     private companion object {

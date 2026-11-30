@@ -121,9 +121,10 @@ class AppContainer(context: Context) {
 
     /** local.properties의 wherepaid.relayUrl이 있으면 LLM 중계 서버, 없으면 가짜 칭호·요약. */
     /** 같은 달·같은 집계면 처음 받은 칭호를 계속 쓴다 (부를 때마다 칭호가 바뀌지 않게). */
-    val reportWriter: ReportWriter by lazy {
-        CachingReportWriter(createReportWriter() ?: FakeReportWriter(), SharedPreferencesReportCache(context))
-    }
+    val reportWriter: ReportWriter by lazy { CachingReportWriter(createReportWriter() ?: FakeReportWriter(), reportCache) }
+
+    /** 받은 칭호·요약. [데이터 초기화] 때 함께 지운다. */
+    val reportCache = SharedPreferencesReportCache(context)
 
     /**
      * 결제 알림 → 위치 1회 측정 → 저장 → 장소 판정 (분석서 FR-02 판정 순서표), 인터넷이 돌아오면 매칭 대기 재검색.

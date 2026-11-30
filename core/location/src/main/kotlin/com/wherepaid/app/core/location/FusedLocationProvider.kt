@@ -10,6 +10,7 @@ import com.wherepaid.app.core.model.LocationFailure
 import com.wherepaid.app.core.model.LocationProvider
 import com.wherepaid.app.core.model.LocationResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -30,6 +31,8 @@ class FusedLocationProvider(
     private val client by lazy { LocationServices.getFusedLocationProviderClient(appContext) }
 
     @SuppressLint("MissingPermission") // precheckFailure에서 권한을 확인한다
+    // await(CancellationTokenSource): 시간이 지나면 위치 요청도 함께 취소한다 (실험 API).
+    @OptIn(ExperimentalCoroutinesApi::class)
     override suspend fun capture(): LocationResult {
         LocationRules.precheckFailure(
             hasLocationPermission = LocationPermissions.hasForeground(appContext),

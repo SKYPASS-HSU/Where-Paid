@@ -35,6 +35,8 @@ class CachingReportWriterTest {
         override fun put(month: String, report: CachedReport) {
             map[month] = report
         }
+
+        override fun clear() = map.clear()
     }
 
     @Test
@@ -69,5 +71,16 @@ class CachingReportWriterTest {
         assertEquals(ReportResult.Success("칭호2", "요약2"), writer.write(october))
         assertEquals(ReportResult.Success("칭호2", "요약2"), writer.write(october))
         assertEquals(2, server.calls)
+    }
+
+    @Test
+    fun `데이터 초기화로 비우면 다시 받는다`() = runTest {
+        val server = CountingWriter()
+        val cache = MemoryCache()
+        val writer = CachingReportWriter(server, cache)
+
+        writer.write(october)
+        cache.clear()
+        assertEquals(ReportResult.Success("칭호2", "요약2"), writer.write(october))
     }
 }

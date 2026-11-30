@@ -241,6 +241,7 @@ private fun WherePaidNav(container: AppContainer) {
                         onOpenMap = { navController.navigateToTab(Routes.MAP) },
                         onResetData = {
                             container.reportArrivalStore.clear()
+                            container.reportCache.clear()
                             scope.launch { container.transactionRepository.clearAll() }
                         },
                         modifier = Modifier.statusBarsPadding(),
