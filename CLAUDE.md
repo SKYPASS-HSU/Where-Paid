@@ -46,16 +46,16 @@ Android SDK 위치는 `ANDROID_HOME` 또는 `local.properties`의 `sdk.dir`로 �
 server/llm-relay     ④ LLM 중계 서버 (Cloudflare Workers, Gradle 밖). 월 집계 → Gemini → 칭호·요약
 ```
 
-데이터 흐름 (목표. 파이프라인은 아직 없다):
+데이터 흐름 (`app`의 `PaymentPipeline`. `WherePaidApp.onCreate`에서 한 번 시작하고, 인터넷이 돌아오면 매칭 대기를 다시 찾는다):
 토스 알림 → 필터(진행 중·묶음 제외) → 파싱 → 결제면 GPS 1회 측정 후 Room에 저장 / 취소면 원래 결제에 취소 줄 추가 → 판정 순서표(분석서 FR-02: 사용자 지정 → PG사 리스트 → 위치 신뢰 → 학습기록 → 별칭사전 + 반경 300 m 검색)로 장소 상태 결정 → 화면
 
 - 모듈 사이의 약속은 `core/model`의 `Contracts.kt`(인터페이스)와 `Models.kt`(모델)가 전부다. 화면은 이 인터페이스만 받고, 어떤 구현을 넣을지는 `app`의 `AppContainer` 한 곳에서 정한다. 구현이 없는 인터페이스에는 `core/model`의 `fake/` 구현이 들어가 있다.
 - 결제는 `PlaceStatus` 다섯 가지 중 하나다: `MAPPED`(지도 핀) / `AMBIGUOUS`(느낌표 핀, 후보 2곳+) / `UNMATCHED`(매칭실패함) / `PENDING_SEARCH`(매칭 대기) / `ONLINE`(온라인 목록). 사용자 동작에 따른 이동은 `PlaceTransitions`와 저장소의 `choosePlace`·`markNotHere`·`markOnline`·`markOffline`·`delete`가 분석서 2-3 표대로 처리한다. 분석서 밖에서 추가한 동작은 `markForgotten`([기억 안 나요]: 매칭실패함 + 이유 `FORGOTTEN`, 장소 확인 목록에서 빠지고 총액에는 남음)과 `clearAll`(데이터 초기화) 두 가지다. 학습기록·사용자 지정은 가맹점명(`merchantRaw`) 단위다.
-- 행정구역 `Region`은 시·도, 시·군·구, 동(`neighborhood`)이다. 동은 지도 핀 결제의 카카오 지번 주소에서 `Neighborhoods.fromAddress`로 뽑고, 리포트 칭호 앞 동네는 `Neighborhoods.top`(그 달 지도 핀 합계 1위 동)을 쓴다. 공유 카드의 동네 표시는 사용자가 켤 때만(기본 꺼짐). 동은 LLM 중계 서버로 보내지 않는다.
+- 행정구역 `Region`은 시·도, 시·군·구, 동(`neighborhood`)이다. 결제가 지도 핀이 될 때(`choosePlace`, `updateMatch`) 저장소가 매장의 카카오 주소에서 `Regions.fromAddress`로 채운다(`PlaceTransitions`). 동은 지번 주소에만 있어 `Neighborhoods.fromAddress`로 뽑고, 리포트 칭호 앞 동네는 `Neighborhoods.top`(그 달 지도 핀 합계 1위 동)을 쓴다. 공유 카드의 동네 표시는 사용자가 켤 때만(기본 꺼짐). 동은 LLM 중계 서버로 보내지 않는다.
 - 월간 리포트 칭호·요약은 `ReportWriter`(④)가 LLM 중계 서버에서 받는다. 요청은 `MonthlyReportRules.request`로 만들고 월 집계만 담는다. 실패하면 `ReportResult.Failed`이고 화면은 집계만 보여 준다.
 - 취소는 별도 거래가 아니라 원래 결제의 `cancellations`에 붙고, 금액은 항상 `netAmount`(취소 반영)를 쓴다. 대상 결제 고르는 규칙은 `CancellationRules`.
 - 저장소 구현(가짜, Room)과 화면이 같이 쓰는 규칙은 `core/model/Rules.kt`의 순수 함수에 둔다 (월 범위는 한국 시간, 월 합계 `MonthSummary`). 규칙을 한쪽 구현에만 쓰지 않는다.
-- `local.properties`의 `wherepaid.useFakeData`(기본 `true`)가 `FakeTransactionRepository`(메모리 샘플)와 Room 구현을 고른다. CI 빌드는 `false`다.
+- `local.properties`의 `wherepaid.useFakeData`(기본 `true`)가 `FakeTransactionRepository`(메모리 샘플)와 Room 구현을 고른다. CI 빌드는 `false`다. Room 모드의 시연용 샘플(2026년 10·11월)은 Debug 빌드 DEV 패널의 [샘플 데이터 넣기](`app`의 `SampleDataSeeder`)로 그 기기에 넣는다.
 - **저장은 확정**: 로그인·앱 서버 없음. 기기 DB(Room)가 유일한 저장소이고 Android 자동 백업(`allowBackup`)으로 보존한다. 앱 밖으로 나가는 것은 분석서 NFR-03의 네 가지(카카오 로컬 API에 가맹점명·좌표, 카카오맵에 화면 좌표, LLM 중계 서버에 월별 집계, 본인 Google 백업)뿐이다. Firebase·원격 DB 의존성을 추가하지 않는다.
 - 중계 서버 주소·토큰은 `local.properties`의 `wherepaid.relayUrl`·`wherepaid.relayToken`(CI는 `WHEREPAID_RELAY_TOKEN` Secret)이다. 주소가 비면 `FakeReportWriter`를 쓴다.
 - LLM 중계 서버(`server/llm-relay`)는 저장하지 않고 본문을 로그로 남기지 않는다. 앱은 월 집계(합계, 건수, 카테고리별 합계)만 보내고 매장 이름·주소·좌표·결제 시각은 보내지 않는다. 요청·응답 형식은 그 폴더의 README가 기준이다. Gemini 키는 Workers 비밀 값과 `.dev.vars`에만 둔다.
