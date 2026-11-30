@@ -12,6 +12,7 @@ import com.wherepaid.app.core.model.TransactionRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -106,7 +107,22 @@ class MapHomeViewModel(
         _tools.update { it.copy(search = it.search.copy(open = false, status = SearchStatus.Idle)) }
     }
 
-    fun changeQuery(value: String) = _tools.update { it.copy(search = it.search.copy(query = value)) }
+    /**
+     * 검색어가 바뀌면 입력이 [SEARCH_DEBOUNCE_MS] 멈췄을 때 자동으로 찾는다 (네이버지도처럼).
+     * 키보드마다 검색 키가 안 보일 때가 있어서 [search]를 따로 누르지 않아도 되게 한다.
+     */
+    fun changeQuery(value: String, near: LatLng? = null) {
+        _tools.update { it.copy(search = it.search.copy(query = value)) }
+        searchJob?.cancel()
+        if (value.isBlank()) {
+            _tools.update { it.copy(search = it.search.copy(status = SearchStatus.Idle, results = emptyList())) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            search(near)
+        }
+    }
 
     /**
      * 검색. [near]는 지금 지도 가운데 (네이버지도처럼 보고 있는 곳 가까운 순).
@@ -142,6 +158,7 @@ class MapHomeViewModel(
     companion object {
         const val LOCATE_ZOOM = 16
         const val SEARCH_ZOOM = 17
+        const val SEARCH_DEBOUNCE_MS = 400L
     }
 }
 

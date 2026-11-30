@@ -151,7 +151,7 @@ fun MapHomeRoute(
         onLocate = viewModel::locate,
         onOpenSearch = viewModel::openSearch,
         onCloseSearch = viewModel::closeSearch,
-        onQueryChange = viewModel::changeQuery,
+        onQueryChange = { viewModel.changeQuery(it, controller.center()) },
         onSearch = { viewModel.search(controller.center()) },
         onPickPlace = viewModel::pick,
         onClearSearched = viewModel::clearSearched,
@@ -330,7 +330,7 @@ private fun SearchOverlay(
             .padding(top = 8.dp),
     ) {
         Row(
-            Modifier.padding(start = 8.dp, end = 16.dp),
+            Modifier.padding(start = 8.dp, end = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -351,6 +351,15 @@ private fun SearchOverlay(
                 modifier = Modifier.weight(1f),
                 placeholder = "장소, 주소 검색",
                 textFieldModifier = Modifier.focusRequester(focus),
+            )
+            Text(
+                "검색",
+                style = type.label14,
+                color = if (search.query.isBlank()) colors.textHint else colors.primary,
+                modifier = Modifier
+                    .clip(WherePaidShapes.small)
+                    .clickable(enabled = search.query.isNotBlank(), role = Role.Button, onClick = onSearch)
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -379,7 +388,7 @@ private fun SearchOverlay(
                     HairlineDivider(Modifier.padding(horizontal = 20.dp))
                 }
             }
-            else -> SearchMessage("가게 이름, 역, 주소로 찾을 수 있어요")
+            else -> SearchMessage("가게 이름, 역, 주소를 입력하면 바로 찾아요")
         }
     }
 }
