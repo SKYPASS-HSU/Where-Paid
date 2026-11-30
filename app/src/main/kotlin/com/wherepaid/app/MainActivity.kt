@@ -67,7 +67,8 @@ import com.wherepaid.app.feature.map.home.MapBannerKind
 import com.wherepaid.app.feature.map.home.MapHomeRoute
 import com.wherepaid.app.feature.map.online.OnlinePaymentsRoute
 import com.wherepaid.app.feature.map.home.MapSignals
-import com.wherepaid.app.feature.onboarding.OnboardingScreen
+import com.wherepaid.app.feature.onboarding.OnboardingPermissions
+import com.wherepaid.app.feature.onboarding.OnboardingRoute
 import com.wherepaid.app.feature.placecheck.PlaceCheckRoute
 import com.wherepaid.app.feature.placecheck.find.FindPlaceRoute
 import com.wherepaid.app.feature.report.ReportScreen
@@ -151,7 +152,22 @@ private fun WherePaidNav(container: AppContainer) {
                 modifier = Modifier.padding(innerPadding),
             ) {
                 composable(Routes.ONBOARDING) {
-                    OnboardingScreen(onStart = {
+                    val context = LocalContext.current
+                    val permissions = remember {
+                        OnboardingPermissions(
+                            hasNotificationAccess = { NotificationAccess.isGranted(context) },
+                            hasLocationForeground = { LocationPermissions.hasForeground(context) },
+                            isLocationAlwaysAllowed = { LocationPermissions.isAlwaysAllowed(context) },
+                            backgroundNeedsSettings = LocationPermissions.backgroundNeedsSettings(),
+                            notificationAccessSettings = { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+                            appSettings = { LocationPermissions.appSettingsIntent(context) },
+                            onChanged = {
+                                container.notificationAccess.refresh()
+                                container.locationAccess.refresh()
+                            },
+                        )
+                    }
+                    OnboardingRoute(permissions, onStart = {
                         container.onboardingStore.markDone()
                         navController.navigate(Routes.MAP) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
                     })
