@@ -69,7 +69,7 @@ import com.wherepaid.app.feature.map.home.MapSignals
 import com.wherepaid.app.feature.onboarding.OnboardingScreen
 import com.wherepaid.app.feature.placecheck.PlaceCheckRoute
 import com.wherepaid.app.feature.placecheck.find.FindPlaceRoute
-import com.wherepaid.app.feature.report.ReportScreen
+import com.wherepaid.app.feature.report.ReportRoute
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -197,7 +197,11 @@ private fun WherePaidNav(container: AppContainer) {
                     )
                 }
                 composable(Routes.REPORT) {
-                    ReportScreen(
+                    ReportRoute(
+                        repository = container.transactionRepository,
+                        writer = container.reportWriter,
+                        onSeen = container.reportArrivalStore::markSeen,
+                        onOpenMap = { navController.navigateToTab(Routes.MAP) },
                         onResetData = {
                             container.reportArrivalStore.clear()
                             scope.launch { container.transactionRepository.clearAll() }
