@@ -17,9 +17,14 @@ import com.wherepaid.app.core.notification.NotificationAccessMonitor
 import com.wherepaid.app.core.model.fake.FakePlaceResolver
 import com.wherepaid.app.core.model.fake.FakeReportWriter
 import com.wherepaid.app.core.model.fake.FakeTransactionRepository
+import com.wherepaid.app.core.place.MerchantNames
 import com.wherepaid.app.core.place.createPlaceResolver
 import com.wherepaid.app.core.report.createReportWriter
 import com.wherepaid.app.feature.map.home.initKakaoMap
+import com.wherepaid.app.pipeline.PaymentPipeline
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -33,7 +38,12 @@ class WherePaidApp : Application() {
         super.onCreate()
         // 카카오맵 SDK는 Application에서 한 번 초기화한다 (공식 문서 권장). 키가 없으면 지도 자리에 안내가 나온다.
         initKakaoMap(this, BuildConfig.KAKAO_NATIVE_APP_KEY)
+        // 알림 리스너도 이 프로세스에서 돌아서, 앱 화면이 꺼져 있어도 결제 알림이 오면 여기서 처리된다.
+        container.paymentPipeline.start(appScope)
     }
+
+    /** 앱 프로세스가 살아 있는 동안 도는 작업 (결제 파이프라인). 한 작업이 실패해도 다른 작업은 계속된다. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }
 
 val Context.appContainer: AppContainer get() = (applicationContext as WherePaidApp).container
@@ -98,6 +108,18 @@ class AppContainer(context: Context) {
     /** local.properties의 wherepaid.relayUrl이 있으면 LLM 중계 서버, 없으면 가짜 칭호·요약. */
     val reportWriter: ReportWriter by lazy { createReportWriter() ?: FakeReportWriter() }
 
-    // TODO(④): paymentSource → locationProvider → transactionRepository → placeResolver를 잇는
-    //  파이프라인은 아직 없다 (인계 문서 §6 데이터 흐름).
+    /**
+     * 결제 알림 → 위치 1회 측정 → 저장 → 장소 판정 (분석서 FR-02 판정 순서표), 인터넷이 돌아오면 매칭 대기 재검색.
+     * 알림 대기열은 한 곳에서만 받아야 해서 [WherePaidApp.onCreate]에서 한 번만 시작한다.
+     */
+    val paymentPipeline: PaymentPipeline by lazy {
+        PaymentPipeline(
+            source = paymentSource,
+            location = locationProvider,
+            repository = transactionRepository,
+            resolver = placeResolver,
+            isPaymentGateway = MerchantNames::isPaymentGateway,
+            isOnline = networkMonitor.isOnline,
+        )
+    }
 }
