@@ -12,6 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -36,6 +37,11 @@ class MapHomeTest {
     private fun viewModel() = MapHomeViewModel(
         FakeTransactionRepository(sample), MutableStateFlow(MapSignals()), location, resolver, currentMonth = { month },
     )
+
+    /** 일회성 신호(카메라·안내)는 다시 보내지 않으므로, 동작 전에 바로 받기 시작한다. 테스트가 끝나면 저절로 멈춘다. */
+    private fun TestScope.collect(block: suspend () -> Unit) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { block() }
+    }
 
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -117,7 +123,7 @@ class MapHomeTest {
     fun `내 위치는 한 번 재서 점을 찍고 그곳으로 지도를 옮긴다`() = runTest {
         val vm = viewModel()
         val moves = mutableListOf<CameraMove>()
-        val job = launch { vm.camera.collect { moves += it } }
+        collect { vm.camera.collect { moves += it } }
 
         vm.locate()
 
@@ -126,7 +132,6 @@ class MapHomeTest {
         assertFalse(vm.tools.value.locating)
         assertEquals(listOf(CameraMove(here, MapHomeViewModel.LOCATE_ZOOM)), moves)
         assertTrue(vm.tools.value.markers.any { it is MapMarker.MyLocation })
-        job.cancel()
     }
 
     @Test
@@ -135,21 +140,21 @@ class MapHomeTest {
         val vm = viewModel()
         val moves = mutableListOf<CameraMove>()
         val messages = mutableListOf<String>()
-        val jobs = listOf(launch { vm.camera.collect { moves += it } }, launch { vm.messages.collect { messages += it } })
+        collect { vm.camera.collect { moves += it } }
+        collect { vm.messages.collect { messages += it } }
 
         vm.locate()
 
         assertNull(vm.tools.value.myLocation)
         assertTrue(moves.isEmpty())
         assertEquals(listOf(MapToolsRules.locateFailedMessage(LocationFailure.NO_PERMISSION)), messages)
-        jobs.forEach { it.cancel() }
     }
 
     @Test
     fun `장소를 검색해 고르면 검색을 닫고 그곳으로 옮겨 표시한다`() = runTest {
         val vm = viewModel()
         val moves = mutableListOf<CameraMove>()
-        val job = launch { vm.camera.collect { moves += it } }
+        collect { vm.camera.collect { moves += it } }
         val target = SampleData.places.first()
 
         vm.openSearch()
@@ -166,7 +171,6 @@ class MapHomeTest {
 
         vm.clearSearched()
         assertTrue(vm.tools.value.markers.none { it is MapMarker.Searched })
-        job.cancel()
     }
 
     @Test
