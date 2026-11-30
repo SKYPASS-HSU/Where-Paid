@@ -24,9 +24,9 @@ object WherePaidShapes {
     val tile = RoundedCornerShape(14.dp)
     /** 온보딩 권한 카드 */
     val card = RoundedCornerShape(16.dp)
-    /** 지도 위 떠 있는 카드 (상단 총액) */
+    /** 지도 위 떠 있는 카드 (상단 총액), 리포트 카드 */
     val floatingCard = RoundedCornerShape(20.dp)
-    /** 다이얼로그, 하단 시트 위쪽 */
+    /** 다이얼로그, 하단 시트 위쪽, 리포트 칭호 카드 */
     val dialog = RoundedCornerShape(24.dp)
     val sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 }
