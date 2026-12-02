@@ -5,11 +5,15 @@ import com.wherepaid.app.core.designsystem.format.formatWon
 import com.wherepaid.app.core.model.PlaceStatus
 import com.wherepaid.app.core.model.Transaction
 import com.wherepaid.app.core.model.UnmatchedReason
+import com.wherepaid.app.core.model.yearMonthOf
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** S-05 장소 확인 화면이 그리는 것. [toPlaceCheckUiState]로 만든다. */
 data class PlaceCheckUiState(
     val loading: Boolean = true,
+    /** 보고 있는 달 (지도에서 고른 달). null이면 달을 가리지 않는다. */
+    val month: YearMonth? = null,
     /** "후보 중에 골라 주세요" (느낌표 핀). */
     val candidates: List<PlaceCheckItem> = emptyList(),
     /** "직접 찾아 주세요" (매칭 대기가 먼저, 그다음 매칭실패함). */
@@ -36,18 +40,23 @@ data class PlaceCheckItem(
 /**
  * 저장소의 장소 확인 대상([Transaction.needsPlace])을 화면 상태로 바꾼다.
  * 분석서 1-6: 느낌표 핀 → "후보 중에 골라 주세요", 매칭실패함·매칭 대기 → "직접 찾아 주세요".
+ * [month]가 있으면 그 달 결제만 보여 준다 (지난달 것이 이번 달 목록에 남지 않게. 분석서 밖 변경).
  */
 fun toPlaceCheckUiState(
     transactions: List<Transaction>,
     isOnline: Boolean,
     today: LocalDate,
+    month: YearMonth? = null,
 ): PlaceCheckUiState {
-    val needsPlace = transactions.filter { it.needsPlace }.sortedByDescending { it.paidAt }
+    val needsPlace = transactions
+        .filter { it.needsPlace && (month == null || yearMonthOf(it.paidAt) == month) }
+        .sortedByDescending { it.paidAt }
     val candidates = needsPlace.filter { it.status == PlaceStatus.AMBIGUOUS }.map { it.toItem(today) }
     val pending = needsPlace.filter { it.status == PlaceStatus.PENDING_SEARCH }.map { it.toItem(today) }
     val unmatched = needsPlace.filter { it.status == PlaceStatus.UNMATCHED }.map { it.toItem(today) }
     return PlaceCheckUiState(
         loading = false,
+        month = month,
         candidates = candidates,
         manual = pending + unmatched,
         showOfflineNote = !isOnline && pending.isNotEmpty(),

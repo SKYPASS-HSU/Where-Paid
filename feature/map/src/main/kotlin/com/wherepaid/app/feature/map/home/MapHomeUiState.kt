@@ -8,7 +8,6 @@ import com.wherepaid.app.core.model.PlaceStatus
 import com.wherepaid.app.core.model.Transaction
 import com.wherepaid.app.core.model.UnmatchedReason
 import java.time.YearMonth
-import kotlin.math.sqrt
 
 /** S-02 지도 홈이 그리는 것. [toMapHomeUiState]로 만든다. */
 data class MapHomeUiState(
@@ -134,17 +133,18 @@ fun bannerFor(signals: MapSignals): MapBannerKind? = when {
     else -> null
 }
 
-const val PIN_MIN_DIAMETER_DP = 40f
-const val PIN_MAX_DIAMETER_DP = 72f
+const val PIN_MIN_DIAMETER_DP = 32f
+const val PIN_MAX_DIAMETER_DP = 80f
 
 /**
  * 매장 핀 지름 (분석서 FR-02 "핀 크기는 그 매장의 그달 합계에 비례").
- * 원의 **넓이**가 금액에 비례하도록 지름은 제곱근으로 키우고, 가장 큰 매장이 72, 아무리 작아도 40.
+ * **지름**이 금액에 비례한다 (금액 절반 → 지름 절반). 가장 큰 매장이 80, 아무리 작아도 32.
+ * 넓이 비례(지름 40~72)였을 때 크기 차이가 잘 안 보인다는 피드백으로 바꿨다.
  */
 fun pinDiameterDp(total: Long, maxTotal: Long): Float {
     if (maxTotal <= 0 || total <= 0) return PIN_MIN_DIAMETER_DP
     val ratio = (total.toDouble() / maxTotal).coerceIn(0.0, 1.0)
-    return (PIN_MAX_DIAMETER_DP * sqrt(ratio)).toFloat().coerceIn(PIN_MIN_DIAMETER_DP, PIN_MAX_DIAMETER_DP)
+    return (PIN_MAX_DIAMETER_DP * ratio).toFloat().coerceIn(PIN_MIN_DIAMETER_DP, PIN_MAX_DIAMETER_DP)
 }
 
 /** 핀 이름표는 브랜드만: "스타벅스 성수역점" → "스타벅스", "CU 한성대점" → "CU". */

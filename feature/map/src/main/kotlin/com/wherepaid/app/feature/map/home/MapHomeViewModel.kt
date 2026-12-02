@@ -9,6 +9,7 @@ import com.wherepaid.app.core.model.LocationResult
 import com.wherepaid.app.core.model.Place
 import com.wherepaid.app.core.model.PlaceResolver
 import com.wherepaid.app.core.model.TransactionRepository
+import com.wherepaid.app.core.model.yearMonthOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -44,9 +45,9 @@ class MapHomeViewModel(
     private val location: LocationProvider,
     private val resolver: PlaceResolver,
     currentMonth: () -> YearMonth = { YearMonth.now(KOREA_ZONE) },
+    /** 고른 달. 장소 확인 탭·하단 탭 숫자와 같이 쓰도록 앱이 넘긴다 (지도에서 바꾸면 장소 확인도 그 달). */
+    private val month: MutableStateFlow<YearMonth> = MutableStateFlow(currentMonth()),
 ) : ViewModel() {
-    private val month = MutableStateFlow(currentMonth())
-
     /** 월 선택 목록: 이번 달부터 11개월 전까지. */
     val selectableMonths: List<YearMonth> = (0L until 12L).map { currentMonth().minusMonths(it) }
 
@@ -56,7 +57,8 @@ class MapHomeViewModel(
         repository.observeNeedsPlace(),
         signals,
     ) { m, transactions, needsPlace, s ->
-        toMapHomeUiState(m, transactions, needsPlace.size, s)
+        // "장소 확인이 필요한 결제" 칩도 그 달 것만 센다 (장소 확인 탭과 같은 기준)
+        toMapHomeUiState(m, transactions, needsPlace.count { yearMonthOf(it.paidAt) == m }, s)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MapHomeUiState(month.value))
 
     private val _tools = MutableStateFlow(MapToolsUi())

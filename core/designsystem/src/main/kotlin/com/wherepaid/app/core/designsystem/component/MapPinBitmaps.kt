@@ -39,7 +39,11 @@ class MapPinBitmaps(
         fill = colors.primary,
         border = if (selected) colors.inverseSurface else colors.background,
         centerText = amount,
-        centerStyle = if (diameterDp >= LARGE_TEXT_MIN_DIAMETER_DP) type.pinAmountLarge else type.pinAmountSmall,
+        centerStyle = when {
+            diameterDp >= LARGE_TEXT_MIN_DIAMETER_DP -> type.pinAmountLarge
+            diameterDp >= SMALL_TEXT_MIN_DIAMETER_DP -> type.pinAmountSmall
+            else -> type.pinAmountTiny
+        },
         label = name,
         labelFill = colors.background,
         labelText = colors.textPrimary,
@@ -225,6 +229,7 @@ class MapPinBitmaps(
         const val UNMATCHED_DIAMETER_DP = AMBIGUOUS_DIAMETER_DP
         const val MY_LOCATION_HALO_DP = 44f
         const val LARGE_TEXT_MIN_DIAMETER_DP = 56f
+        const val SMALL_TEXT_MIN_DIAMETER_DP = 40f
     }
 }
 

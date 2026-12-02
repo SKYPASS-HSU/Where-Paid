@@ -6,6 +6,7 @@ import com.wherepaid.app.core.data.createTransactionRepository
 import com.wherepaid.app.core.location.FusedLocationProvider
 import com.wherepaid.app.core.location.LocationAccessMonitor
 import com.wherepaid.app.core.model.KOREA_ZONE
+import com.wherepaid.app.core.model.yearMonthOf
 import com.wherepaid.app.core.model.LocationProvider
 import com.wherepaid.app.core.model.PaymentSource
 import com.wherepaid.app.core.model.PlaceResolver
@@ -31,6 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import java.time.YearMonth
@@ -93,6 +96,19 @@ class AppContainer(context: Context) {
 
     /** false면 "위치를 항상 허용해 주세요" 배너. */
     val locationAlwaysAllowed: Flow<Boolean> = locationAccess.alwaysAllowed
+
+    /**
+     * 지도 홈에서 고른 달 (기본 이번 달). 장소 확인 탭과 하단 탭 숫자도 이 달 기준이라 앱 전체가 같이 쓴다.
+     * 앱을 다시 켜면 이번 달로 돌아간다.
+     */
+    val selectedMonth = MutableStateFlow(YearMonth.now(KOREA_ZONE))
+
+    /** 하단 [장소 확인] 탭 숫자: 고른 달의 장소 확인 대상 수. 하나씩 정하면 줄어든다. */
+    val needsPlaceCount: Flow<Int> by lazy {
+        combine(selectedMonth, transactionRepository.observeNeedsPlace()) { month, list ->
+            list.count { yearMonthOf(it.paidAt) == month }
+        }
+    }
 
     /** 마지막으로 본 리포트의 달. 리포트 화면(S-08)을 열면 markSeen을 부른다. */
     val reportArrivalStore = ReportArrivalStore(context)

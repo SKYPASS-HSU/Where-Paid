@@ -2,12 +2,16 @@ package com.wherepaid.app.feature.map.home
 
 import com.wherepaid.app.core.designsystem.format.formatManwon
 import com.wherepaid.app.core.designsystem.format.formatWon
+import com.wherepaid.app.core.model.LatLng
 import com.wherepaid.app.core.model.MonthSummary
 import com.wherepaid.app.core.model.Place
 import com.wherepaid.app.core.model.PlaceStatus
 import com.wherepaid.app.core.model.Transaction
 import com.wherepaid.app.feature.map.region.RegionKeys
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.log2
 import kotlin.math.roundToInt
 
 /** 지도 줌 단계 (개발 참고 §1). 카메라 줌 레벨로 정하고, [동네|매장] 토글·[+][−]도 카메라만 움직인다. */
@@ -32,6 +36,40 @@ object MapZoomLevels {
         zoomLevel <= DISTRICT_MAX -> MapZoom.District
         else -> MapZoom.Store
     }
+
+    /** [매장] 토글로 갈 때 가장 멀리 보는 줌 (L3의 시작). */
+    const val STORE_VIEW_MIN = DISTRICT_MAX + 1
+
+    /** [매장] 토글로 갈 때 가장 가까이 보는 줌 (매장이 하나뿐일 때). */
+    const val STORE_VIEW_MAX = 16
+
+    /**
+     * [매장] 토글: [points](그 구의 매장들)가 화면 [viewWidthDp]×[viewHeightDp]에 모두 들어오는 가운데와 줌.
+     * 줌은 L3 안([STORE_VIEW_MIN]~[STORE_VIEW_MAX])으로 자른다. 매장이 넓게 흩어져 있으면 가운데 쪽이 보인다.
+     * 웹 메르카토르 기준으로 줌 z에서 1dp ≈ 156,543 m × cos(위도) / 2^z (256dp 타일). 매장이 없으면 null.
+     */
+    fun storeView(points: List<LatLng>, viewWidthDp: Int, viewHeightDp: Int): Pair<LatLng, Int>? {
+        if (points.isEmpty()) return null
+        val minLat = points.minOf { it.latitude }
+        val maxLat = points.maxOf { it.latitude }
+        val minLng = points.minOf { it.longitude }
+        val maxLng = points.maxOf { it.longitude }
+        val center = LatLng((minLat + maxLat) / 2, (minLng + maxLng) / 2)
+        val cosLat = cos(Math.toRadians(center.latitude))
+        val heightM = (maxLat - minLat) * METERS_PER_DEGREE
+        val widthM = (maxLng - minLng) * METERS_PER_DEGREE * cosLat
+        // 핀 반지름·이름표가 잘리지 않게 화면의 70%만 쓴다
+        val fit = minOf(
+            if (widthM > 0) viewWidthDp * FIT_RATIO / widthM else Double.MAX_VALUE,
+            if (heightM > 0) viewHeightDp * FIT_RATIO / heightM else Double.MAX_VALUE,
+        )
+        val zoom = if (fit == Double.MAX_VALUE) STORE_VIEW_MAX else floor(log2(fit * EQUATOR_METERS_PER_DP * cosLat)).toInt()
+        return center to zoom.coerceIn(STORE_VIEW_MIN, STORE_VIEW_MAX)
+    }
+
+    private const val METERS_PER_DEGREE = 111_320.0
+    private const val EQUATOR_METERS_PER_DP = 156_543.03
+    private const val FIT_RATIO = 0.7
 }
 
 /** 지역 하나의 그 달 합계 (지도 핀 결제만, 취소 반영). */
@@ -46,6 +84,8 @@ data class RegionStat(
     /** 그 지역에서 가장 많이 쓴 매장. */
     val topPlace: Place?,
     val topPlaceTotal: Long,
+    /** 그 지역 매장들의 위치 ([매장] 토글이 이 매장들이 다 보이게 카메라를 맞춘다). */
+    val placePoints: List<LatLng> = emptyList(),
 )
 
 /**
@@ -102,6 +142,7 @@ data class RegionSummary(
                     rank = i + 1,
                     topPlace = top?.first,
                     topPlaceTotal = top?.second ?: 0,
+                    placePoints = list.map { it.place!! }.distinctBy { it.id }.map { it.latLng },
                 )
             }
         }

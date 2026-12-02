@@ -75,13 +75,26 @@ class MapController {
     var zoomLevel: Int by mutableStateOf(DEFAULT_ZOOM)
         internal set
 
-    fun zoomIn() = map?.moveCamera(CameraUpdateFactory.zoomIn(), CameraAnimation.from(200))
+    // 버튼으로 옮길 때는 줌 단계를 바로 바꾼다. 카메라가 멈췄다는 신호를 기다리면 [매장]을 눌러도
+    // 핀 레이어가 한동안(손으로 한 번 더 움직일 때까지) 숨어 있었다. 멈춘 뒤 실제 줌으로 다시 맞춘다.
+    fun zoomIn() {
+        val map = map ?: return
+        zoomLevel += 1
+        map.moveCamera(CameraUpdateFactory.zoomIn(), CameraAnimation.from(200))
+    }
 
-    fun zoomOut() = map?.moveCamera(CameraUpdateFactory.zoomOut(), CameraAnimation.from(200))
+    fun zoomOut() {
+        val map = map ?: return
+        zoomLevel -= 1
+        map.moveCamera(CameraUpdateFactory.zoomOut(), CameraAnimation.from(200))
+    }
 
     /** [동네|매장] 토글, 지역 누르기, "○○ 밖 n건" 칩. 손가락 줌과 같은 결과가 되게 카메라만 움직인다. */
-    fun moveTo(center: LatLng, zoomLevel: Int) =
-        map?.moveCamera(CameraUpdateFactory.newCenterPosition(center.toKakao(), zoomLevel), CameraAnimation.from(300))
+    fun moveTo(center: LatLng, zoomLevel: Int) {
+        val map = map ?: return
+        this.zoomLevel = zoomLevel
+        map.moveCamera(CameraUpdateFactory.newCenterPosition(center.toKakao(), zoomLevel), CameraAnimation.from(300))
+    }
 
     /** 지금 지도 가운데. 지도가 아직 안 떴으면 null. 장소 검색을 보고 있는 곳 가까운 순으로 할 때 쓴다. */
     fun center(): LatLng? = map?.cameraPosition?.position?.let { LatLng(it.latitude, it.longitude) }

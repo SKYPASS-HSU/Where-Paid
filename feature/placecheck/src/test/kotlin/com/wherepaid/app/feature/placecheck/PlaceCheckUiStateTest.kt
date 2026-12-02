@@ -50,4 +50,18 @@ class PlaceCheckUiStateTest {
         assertTrue(state.isEmpty)
         assertFalse(PlaceCheckUiState().isEmpty) // 불러오는 중에는 빈 상태를 보여주지 않는다
     }
+
+    @Test
+    fun `고른 달의 결제만 보여 준다`() {
+        val lastMonth = SampleData.transactions(month.minusMonths(1)).map { it.copy(id = "last-${it.id}") }
+        val both = sample + lastMonth
+
+        val october = toPlaceCheckUiState(both, isOnline = true, today = today, month = month)
+        assertEquals(toPlaceCheckUiState(sample, isOnline = true, today = today).total, october.total)
+        assertTrue(october.candidates.none { it.id.startsWith("last-") })
+        assertEquals(month, october.month)
+
+        val december = toPlaceCheckUiState(both, isOnline = true, today = today, month = month.plusMonths(2))
+        assertTrue(december.isEmpty)
+    }
 }
