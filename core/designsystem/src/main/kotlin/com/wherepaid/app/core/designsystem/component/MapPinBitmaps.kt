@@ -60,15 +60,15 @@ class MapPinBitmaps(
     )
 
     /**
-     * 장소 못 찾은 핀: 회색 원 26 + "?", 이름표 없음. 매장을 못 찾은 결제를 결제 위치(GPS)에 찍는다.
-     * 매장 핀·느낌표 핀보다 작고 흐리게 그려 지도의 주인공이 되지 않게 한다 (시안 밖 추가).
+     * 장소 못 찾은 핀: 회색 원 34 + "?", 이름표 없음. 매장을 못 찾은 결제를 결제 위치(GPS)에 찍는다.
+     * 느낌표 핀과 크기는 같고, 회색에 이름표가 없어 덜 눈에 띄게 한다 (시안 밖 추가).
      */
     fun unmatchedPin(): PinBitmap = pin(
         diameterDp = UNMATCHED_DIAMETER_DP,
         fill = colors.textHint,
         border = colors.background,
         centerText = "?",
-        centerStyle = type.pinMarkSmall,
+        centerStyle = type.pinMark,
         label = null,
         labelFill = colors.background,
         labelText = colors.textSecondary,
@@ -222,7 +222,7 @@ class MapPinBitmaps(
     companion object {
         const val AMBIGUOUS_DIAMETER_DP = 34f
         const val SEARCHED_DIAMETER_DP = 30f
-        const val UNMATCHED_DIAMETER_DP = 26f
+        const val UNMATCHED_DIAMETER_DP = AMBIGUOUS_DIAMETER_DP
         const val MY_LOCATION_HALO_DP = 44f
         const val LARGE_TEXT_MIN_DIAMETER_DP = 56f
     }
