@@ -55,4 +55,13 @@ class MerchantNamesTest {
         assertEquals(listOf("KFC"), MerchantNames.searchQueries("(주)케이에프씨코리"))
         assertEquals(listOf("GS25"), MerchantNames.searchQueries("GS25"))
     }
+
+    /** 실결제 알림 모양. 지점명은 바꾼 것이다. */
+    @Test
+    fun `씨유 뒤에 괄호로 CU가 붙어 와도 CU가 두 번 붙지 않는다`() {
+        assertEquals("CU샘플대학교", MerchantNames.aliasOf("씨유(CU)샘플대학교"))
+        assertTrue(MerchantNames.matches("씨유(CU)샘플대학교", "CU 샘플대학교빌리지점"))
+        assertFalse(MerchantNames.matches("씨유(CU)샘플대학교", "CU 다른역점"))
+        assertEquals(listOf("CU샘플대학교", "CU"), MerchantNames.searchQueries("씨유(CU)샘플대학교"))
+    }
 }
