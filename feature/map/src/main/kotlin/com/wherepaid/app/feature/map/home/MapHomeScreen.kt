@@ -68,6 +68,7 @@ import com.wherepaid.app.core.model.LatLng
 import com.wherepaid.app.feature.map.region.KoreaRegionsCache
 import com.wherepaid.app.feature.map.region.RegionKeys
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.wherepaid.app.core.designsystem.component.floatingShadow
 import com.wherepaid.app.core.designsystem.theme.WherePaidShapes
@@ -76,6 +77,7 @@ import com.wherepaid.app.core.model.TransactionRepository
 import com.wherepaid.app.feature.map.detail.PinDetailRoute
 import com.wherepaid.app.core.model.fake.SampleData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.YearMonth
 
 /**
@@ -88,6 +90,7 @@ import java.time.YearMonth
  * @param onBannerAction 배너 오른쪽 버튼 (켜기 / 설정 / 보기)
  * @param location ⊙ 내 위치 버튼이 한 번 잴 때
  * @param resolver 장소 검색 (S-06과 같은 카카오 장소 검색)
+ * @param selectedMonth 고른 달. 앱이 장소 확인 탭과 같이 쓴다.
  * @param mapHolder 지도 엔진. 탭을 오가도 지도가 다시 뜨지 않게 앱 내비게이션에서 [rememberKakaoMapHolder]로 만들고,
  *   지도 화면 [KakaoMapSurface]를 내비게이션 화면들 뒤에 놓는다. 이 화면은 그 위에 카드·버튼을 그린다.
  */
@@ -103,9 +106,12 @@ fun MapHomeRoute(
     onOpenPlaceCheck: () -> Unit,
     onBannerAction: (MapBannerKind) -> Unit,
     mapHolder: KakaoMapHolder,
+    selectedMonth: MutableStateFlow<YearMonth>,
     modifier: Modifier = Modifier,
 ) {
-    val viewModel: MapHomeViewModel = viewModel { MapHomeViewModel(repository, signals, location, resolver) }
+    val viewModel: MapHomeViewModel = viewModel {
+        MapHomeViewModel(repository, signals, location, resolver, month = selectedMonth)
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tools by viewModel.tools.collectAsStateWithLifecycle()
     val controller = mapHolder.controller
@@ -122,6 +128,7 @@ fun MapHomeRoute(
 
     // 줌 L1·L2 (개발 참고 §1): 줌 단계는 카메라 줌 레벨로만 정한다.
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val shapes by produceState(KoreaRegionsCache.cached) { value = KoreaRegionsCache.get(context) }
     val zoom = MapZoomLevels.of(controller.zoomLevel)
     var pickedDistrict by rememberSaveable { mutableStateOf<String?>(null) }
@@ -134,9 +141,16 @@ fun MapHomeRoute(
         region = regionUi(state.regions, zoom, selectedDistrict),
         onSelectZoom = { target ->
             when (target) {
+                // 그 구의 매장이 다 보이게 (구 정보가 없으면 그 달 매장 핀 전부)
                 MapZoom.Store -> {
-                    val place = selectedDistrict?.let { state.regions.district(it)?.topPlace }
-                    controller.moveTo(place?.latLng ?: districtCenter(selectedDistrict), STORE_VIEW_ZOOM)
+                    val points = selectedDistrict?.let { state.regions.district(it)?.placePoints }.orEmpty()
+                        .ifEmpty { state.pins.filterIsInstance<MapPin.Store>().map { it.latLng } }
+                    val view = MapZoomLevels.storeView(
+                        points,
+                        viewWidthDp = configuration.screenWidthDp,
+                        viewHeightDp = configuration.screenHeightDp - SUMMARY_CARD_SPACE_DP - STORE_VIEW_BOTTOM_SPACE_DP,
+                    )
+                    controller.moveTo(view?.first ?: districtCenter(selectedDistrict), view?.second ?: STORE_VIEW_ZOOM)
                 }
                 else -> controller.moveTo(districtCenter(selectedDistrict), MapZoomLevels.DISTRICT_VIEW)
             }
@@ -584,6 +598,9 @@ private const val STORE_VIEW_ZOOM = 15
 
 /** 검색 칸·카드·배너가 차지하는 위쪽 높이 (카메라를 맞출 때 피한다). */
 private const val SUMMARY_CARD_SPACE_DP = 220
+
+/** 하단 탭·"장소 확인" 칩이 차지하는 아래쪽 높이 ([매장] 토글 카메라를 맞출 때 피한다). */
+private const val STORE_VIEW_BOTTOM_SPACE_DP = 140
 
 // --- 시안 상태별 미리보기 ---
 

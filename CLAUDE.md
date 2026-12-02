@@ -65,6 +65,8 @@ server/llm-relay     ④ LLM 중계 서버 (Cloudflare Workers, Gradle 밖). 월
 - 카카오맵: SDK 2.9.5부터 매니페스트 키를 읽지 않는다. 네이티브 앱 키는 `app`의 `BuildConfig.KAKAO_NATIVE_APP_KEY` → `WherePaidApp.onCreate`의 `initKakaoMap`으로 넣는다. 지도는 `feature:map`의 `KakaoMapLayer`(지도 탭, 탭을 오가도 유지되는 엔진 하나)와 `PlacePickerMap`(S-06 매장 찾기, 화면을 떠나면 내리는 엔진)만 쓴다. `feature:placecheck`는 `feature:map`을 의존하지 않고 `FindPlaceMapSlot`으로 지도 자리만 받으며 `app`이 `PlacePickerMap`을 넣는다. 화면은 지도를 슬롯으로 받아 미리보기에서는 자리표시를 쓴다. 핀 그림은 `core:designsystem`의 `MapPinBitmaps`.
 - 지도 홈의 ⊙ 내 위치와 장소 검색은 분석서 밖 추가 기능이다(`MapToolsUi`). 내 위치는 누를 때 `LocationProvider.capture()`로 한 번만 재고, 검색은 `PlaceResolver.search`(지도 가운데 가까운 순)로 찾아 카메라만 옮긴다. 둘 다 저장하지 않고 결제 기록과 상관없다. 표시는 결제 핀과 다른 레이어라 줌 L1·L2에서도 보인다.
 - 지도의 회색 ? 핀(`MapPin.Unmatched`)도 분석서 밖 추가다. 매칭실패함 결제를 결제 위치(GPS)에 작게 찍고, 누르면 작은 시트(`UnmatchedPinSheet`) → [매장 찾기](S-06). [기억 안 나요]로 넘긴 결제·위치 없는 결제·매칭 대기는 찍지 않는다. 장소 상태와 총액은 바뀌지 않는다.
+- 고른 달은 앱 전체가 같이 쓴다(`AppContainer.selectedMonth`, 기본 이번 달). 지도 홈의 달 선택이 바꾸고, 장소 확인 탭(S-05)·지도의 "장소 확인이 필요한 결제" 칩·하단 탭 숫자가 그 달 결제만 센다 (분석서 밖 변경). 하단 탭 숫자는 장소 확인 = 그 달 남은 건수, 리포트 = 새로 도착한 리포트(`arrivedReport`, S-08을 열면 사라짐).
+- 매장 핀 지름은 금액에 비례(32~80dp, `pinDiameterDp`). [매장] 토글은 고른 구의 매장이 다 보이게 카메라를 맞춘다(`MapZoomLevels.storeView`, 줌 13~16).
 - Debug 빌드의 DEV 패널(`MainActivity`의 `DebugNotificationPanel`, 화면 왼쪽 가운데)은 가짜 결제 알림과 [샘플 데이터 넣기]를 둔다. 시연 준비는 리포트 탭 [데이터 초기화] → DEV [샘플 데이터 넣기].
 - 지도 줌 L1(시·도)·L2(시·군·구) 색칠: 줌 단계는 카메라 줌 레벨로만 정한다(`MapZoomLevels`). 경계는 `feature:map` assets의 `regions/korea-regions.json`(통계청 SGIS·vuski/admdongkor, CC BY 4.0, 출처 표기 유지)이고 다시 만드는 법은 `tools/regions/README.md`. 결제의 지역은 경계가 아니라 `Region`(카카오 주소)으로 정한다.
 - 화면 번호(S-01 등)는 피그마 시안의 프레임 이름이다. 하단 탭과 경로는 `app`의 `MainActivity.kt`(`Routes`, `TopLevelDestination`)에 있고, 첫 실행 여부는 `OnboardingStore`.

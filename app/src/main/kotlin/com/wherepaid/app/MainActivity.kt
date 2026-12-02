@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -139,6 +140,9 @@ private fun WherePaidNav(container: AppContainer) {
     val scope = rememberCoroutineScope()
     // 지도 엔진은 탭보다 오래 산다: 장소 확인 ↔ 지도를 오갈 때 지도가 처음부터 다시 뜨지 않게.
     val mapHolder = rememberKakaoMapHolder()
+    // 하단 탭 알림 숫자: 장소 확인 = 고른 달의 장소 확인 대상 수, 리포트 = 새로 도착한 리포트(한 번 열면 사라짐)
+    val needsPlaceCount by container.needsPlaceCount.collectAsStateWithLifecycle(initialValue = 0)
+    val arrivedReport by container.arrivedReport.collectAsStateWithLifecycle(initialValue = null)
 
     Scaffold(
         // 화면이 상태 바 영역을 직접 다룬다 (지도는 상태 바 밑까지 그린다).
@@ -149,6 +153,13 @@ private fun WherePaidNav(container: AppContainer) {
                     tabs = TopLevelDestination.entries.map { it.tab },
                     selectedIndex = selectedTab,
                     onSelect = { navController.navigateToTab(TopLevelDestination.entries[it].route) },
+                    badges = TopLevelDestination.entries.map { top ->
+                        when (top) {
+                            TopLevelDestination.MAP -> null
+                            TopLevelDestination.PLACE_CHECK -> needsPlaceCount
+                            TopLevelDestination.REPORT -> if (arrivedReport != null) 1 else null
+                        }
+                    },
                 )
             }
         },
@@ -221,6 +232,7 @@ private fun WherePaidNav(container: AppContainer) {
                             }
                         },
                         mapHolder = mapHolder,
+                        selectedMonth = container.selectedMonth,
                     )
                 }
                 composable(Routes.PLACE_CHECK) {
@@ -230,6 +242,7 @@ private fun WherePaidNav(container: AppContainer) {
                         onChooseCandidate = { candidateSheetFor = it },
                         onFindPlace = { navController.navigate(Routes.findPlace(it)) },
                         onOpenMap = { navController.navigateToTab(Routes.MAP) },
+                        month = container.selectedMonth,
                         modifier = Modifier.statusBarsPadding(),
                     )
                 }

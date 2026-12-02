@@ -8,7 +8,6 @@ import com.wherepaid.app.core.model.PlaceStatus
 import com.wherepaid.app.core.model.Transaction
 import com.wherepaid.app.core.model.UnmatchedReason
 import java.time.YearMonth
-import kotlin.math.sqrt
 
 /** S-02 지도 홈이 그리는 것. [toMapHomeUiState]로 만든다. */
 data class MapHomeUiState(
@@ -119,6 +118,23 @@ fun toMapHomeUiState(
     )
 }
 
+/**
+ * 지도 핀 순위 (카카오맵 라벨 rank). 순위가 낮은 라벨은 지도 기본 이름표(역·건물 등)와 겹치면 멀리서 숨겨져서,
+ * 매장 핀(rank = 금액)과 회색 핀(rank 0)은 크게 확대해야 보였고 느낌표 핀(최대값)만 늘 보였다.
+ * 그래서 모든 핀을 [PIN_RANK_BASE] 위에 두고 그 안에서 느낌표 > 큰 매장 > 작은 매장 > 회색 ? 순으로 겹친다.
+ */
+fun pinRank(pin: MapPin): Long = when (pin) {
+    is MapPin.Ambiguous -> Long.MAX_VALUE
+    is MapPin.Store -> PIN_RANK_BASE + 1 + pin.total.coerceIn(0, MAX_RANKED_TOTAL)
+    is MapPin.Unmatched -> PIN_RANK_BASE
+}
+
+/** 지도 기본 이름표보다 위에 오도록 잡은 핀 순위의 바닥. */
+const val PIN_RANK_BASE: Long = 1_000_000_000_000_000L
+
+/** 순위에 쓰는 매장 합계 상한 (느낌표 핀 순위를 넘지 않게). */
+private const val MAX_RANKED_TOTAL: Long = 1_000_000_000_000L
+
 /** 회색 ? 핀을 찍는 결제: 매칭실패함 중 [기억 안 나요]가 아니고, 위치가 있고, 전액 취소되지 않은 것. */
 internal fun Transaction.showsUnmatchedPin(): Boolean =
     status == PlaceStatus.UNMATCHED &&
@@ -134,17 +150,18 @@ fun bannerFor(signals: MapSignals): MapBannerKind? = when {
     else -> null
 }
 
-const val PIN_MIN_DIAMETER_DP = 40f
-const val PIN_MAX_DIAMETER_DP = 72f
+const val PIN_MIN_DIAMETER_DP = 32f
+const val PIN_MAX_DIAMETER_DP = 80f
 
 /**
  * 매장 핀 지름 (분석서 FR-02 "핀 크기는 그 매장의 그달 합계에 비례").
- * 원의 **넓이**가 금액에 비례하도록 지름은 제곱근으로 키우고, 가장 큰 매장이 72, 아무리 작아도 40.
+ * **지름**이 금액에 비례한다 (금액 절반 → 지름 절반). 가장 큰 매장이 80, 아무리 작아도 32.
+ * 넓이 비례(지름 40~72)였을 때 크기 차이가 잘 안 보인다는 피드백으로 바꿨다.
  */
 fun pinDiameterDp(total: Long, maxTotal: Long): Float {
     if (maxTotal <= 0 || total <= 0) return PIN_MIN_DIAMETER_DP
     val ratio = (total.toDouble() / maxTotal).coerceIn(0.0, 1.0)
-    return (PIN_MAX_DIAMETER_DP * sqrt(ratio)).toFloat().coerceIn(PIN_MIN_DIAMETER_DP, PIN_MAX_DIAMETER_DP)
+    return (PIN_MAX_DIAMETER_DP * ratio).toFloat().coerceIn(PIN_MIN_DIAMETER_DP, PIN_MAX_DIAMETER_DP)
 }
 
 /** 핀 이름표는 브랜드만: "스타벅스 성수역점" → "스타벅스", "CU 한성대점" → "CU". */

@@ -52,11 +52,40 @@ class MapHomeTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `핀 지름은 넓이가 금액에 비례하고 40~72 사이`() {
-        assertEquals(72f, pinDiameterDp(61_500, 61_500), 0.01f)
-        assertEquals(72f * kotlin.math.sqrt(0.5f), pinDiameterDp(20_000, 40_000), 0.01f) // 절반 금액 → 넓이 절반 (지름 약 51)
-        assertEquals(40f, pinDiameterDp(100, 61_500), 0.01f) // 아무리 작아도 40
-        assertEquals(40f, pinDiameterDp(0, 0), 0.01f)
+    fun `핀 지름은 금액에 비례하고 32~80 사이`() {
+        assertEquals(80f, pinDiameterDp(61_500, 61_500), 0.01f)
+        assertEquals(40f, pinDiameterDp(20_000, 40_000), 0.01f) // 절반 금액 → 지름 절반
+        assertEquals(32f, pinDiameterDp(100, 61_500), 0.01f) // 아무리 작아도 32
+        assertEquals(32f, pinDiameterDp(0, 0), 0.01f)
+    }
+
+    @Test
+    fun `핀 순위는 모두 지도 이름표 위, 느낌표 큰 매장 작은 매장 회색 순`() {
+        val here = SampleData.SEONGSU
+        val ambiguous = MapPin.Ambiguous("a", here)
+        val big = MapPin.Store("p1", here, "스타벅스", "6만", 80f, 60_000)
+        val small = MapPin.Store("p2", here, "CU", "1천", 32f, 1_000)
+        val unmatched = MapPin.Unmatched("u", here, "홍길동상회", "12,000원", 0L)
+
+        val ranks = listOf(ambiguous, big, small, unmatched).map(::pinRank)
+        assertEquals(ranks.sortedDescending(), ranks)
+        assertTrue(ranks.all { it >= PIN_RANK_BASE })
+    }
+
+    @Test
+    fun `매장 토글은 그 구의 매장이 다 보이는 가운데와 줌`() {
+        val one = MapZoomLevels.storeView(listOf(SampleData.starbucksSeongsu.latLng), 360, 400)!!
+        assertEquals(SampleData.starbucksSeongsu.latLng, one.first)
+        assertEquals(MapZoomLevels.STORE_VIEW_MAX, one.second)
+
+        // 성수 매장 두 곳(약 100 m) → 가깝게, 성수~광화문(약 7 km) → L3에서 가장 멀리
+        val near = MapZoomLevels.storeView(listOf(SampleData.starbucksSeongsu.latLng, SampleData.oliveyoungSeongsu.latLng), 360, 400)!!
+        assertEquals(MapZoomLevels.STORE_VIEW_MAX, near.second)
+        val far = MapZoomLevels.storeView(listOf(SampleData.starbucksSeongsu.latLng, SampleData.kyoboGwanghwamun.latLng), 360, 400)!!
+        assertEquals(MapZoomLevels.STORE_VIEW_MIN, far.second)
+        assertTrue(far.second > MapZoomLevels.DISTRICT_MAX) // 매장 핀이 보이는 줌
+
+        assertNull(MapZoomLevels.storeView(emptyList(), 360, 400))
     }
 
     @Test
@@ -74,7 +103,7 @@ class MapHomeTest {
         val starbucks = stores.first { it.placeId == SampleData.starbucksSeongsu.id }
         assertEquals("스타벅스", starbucks.name)
         assertEquals("3.1만", starbucks.amount) // 31,300원 (취소 반영)
-        assertEquals(72f, starbucks.diameterDp, 0.01f) // 그 달 가장 많이 쓴 매장
+        assertEquals(80f, starbucks.diameterDp, 0.01f) // 그 달 가장 많이 쓴 매장
         assertEquals(sample.count { it.status == PlaceStatus.AMBIGUOUS }, state.pins.count { it is MapPin.Ambiguous })
         assertEquals(6, state.needsPlaceCount)
         assertFalse(state.isEmpty)

@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,13 +78,17 @@ object WherePaidIcons {
     val tabReport = R.drawable.ic_tab_report
 }
 
-/** 하단 탭 바 (높이 72, 위쪽 1dp 선). 시스템 내비게이션 바 높이만큼 아래 여백을 더한다. */
+/**
+ * 하단 탭 바 (높이 72, 위쪽 1dp 선). 시스템 내비게이션 바 높이만큼 아래 여백을 더한다.
+ * [badges]는 탭마다 아이콘 오른쪽 위에 붙는 알림 숫자 (null이면 없음). 시안 밖 추가.
+ */
 @Composable
 fun WherePaidBottomBar(
     tabs: List<BottomTab>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    badges: List<Int?> = emptyList(),
 ) {
     val colors = WherePaidTheme.colors
     Row(
@@ -104,7 +110,12 @@ fun WherePaidBottomBar(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(painterResource(tab.icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                Box {
+                    Icon(painterResource(tab.icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                    badges.getOrNull(index)?.takeIf { it > 0 }?.let { count ->
+                        TabBadge(count, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp))
+                    }
+                }
                 Text(
                     tab.label,
                     style = if (selected) WherePaidTheme.typography.label12 else WherePaidTheme.typography.caption12Medium,
@@ -112,6 +123,23 @@ fun WherePaidBottomBar(
                 )
             }
         }
+    }
+}
+
+/** 탭 아이콘 위 알림 숫자: 빨간 알약에 흰 글자, 100 이상은 "99+". */
+@Composable
+private fun TabBadge(count: Int, modifier: Modifier = Modifier) {
+    val text = if (count > 99) "99+" else count.toString()
+    Box(
+        modifier
+            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+            .clip(WherePaidShapes.pill)
+            .background(WherePaidTheme.colors.danger)
+            .padding(horizontal = 4.dp)
+            .semantics { contentDescription = "알림 ${text}건" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = WherePaidTheme.typography.badge10, color = WherePaidTheme.colors.onPrimary)
     }
 }
 
@@ -189,6 +217,7 @@ private fun ScaffoldingPreview() {
                 ),
                 selectedIndex = 1,
                 onSelect = {},
+                badges = listOf(null, 12, 1),
             )
         }
     }

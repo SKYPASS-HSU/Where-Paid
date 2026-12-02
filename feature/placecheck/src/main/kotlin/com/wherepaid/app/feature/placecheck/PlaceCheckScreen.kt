@@ -44,6 +44,7 @@ import java.time.YearMonth
  * @param onChooseCandidate [여기예요] → S-04 후보 고르기 (결제 id)
  * @param onFindPlace [찾기] → S-06 매장 찾기 (결제 id)
  * @param onOpenMap 비어 있을 때 [지도 보기]
+ * @param month 보고 있는 달 (지도에서 고른 달). 그 달 결제만 보여 준다.
  */
 @Composable
 fun PlaceCheckRoute(
@@ -52,9 +53,10 @@ fun PlaceCheckRoute(
     onChooseCandidate: (String) -> Unit,
     onFindPlace: (String) -> Unit,
     onOpenMap: () -> Unit,
+    month: Flow<YearMonth>,
     modifier: Modifier = Modifier,
 ) {
-    val viewModel: PlaceCheckViewModel = viewModel { PlaceCheckViewModel(repository, isOnline) }
+    val viewModel: PlaceCheckViewModel = viewModel { PlaceCheckViewModel(repository, isOnline, month = month) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     PlaceCheckScreen(state, onChooseCandidate, onFindPlace, onOpenMap, modifier)
 }
@@ -77,7 +79,7 @@ fun PlaceCheckScreen(
                 state.loading -> Unit
                 state.isEmpty -> StateBlock(
                     symbol = "✓",
-                    title = "장소를 기다리는 결제가 없어요",
+                    title = state.month?.let { "${it.monthValue}월에 장소를 기다리는 결제가 없어요" } ?: "장소를 기다리는 결제가 없어요",
                     message = "새 결제는 자동으로 지도에 찍혀요",
                     actionText = "지도 보기",
                     onAction = onOpenMap,
@@ -89,7 +91,8 @@ fun PlaceCheckScreen(
                             Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text("${state.total}건의 결제가 장소를 기다려요", style = type.title20, color = colors.textPrimary)
+                            val monthPrefix = state.month?.let { "${it.monthValue}월 " }.orEmpty()
+                            Text("${monthPrefix}${state.total}건의 결제가 장소를 기다려요", style = type.title20, color = colors.textPrimary)
                             Text("정하면 지도에 찍히고, 다음부터는 자동으로 찾아요", style = type.caption13, color = colors.textSecondary)
                         }
                     }
