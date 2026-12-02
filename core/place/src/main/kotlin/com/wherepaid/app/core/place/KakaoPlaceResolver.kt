@@ -26,9 +26,8 @@ class KakaoPlaceResolver internal constructor(
     override suspend fun resolve(merchant: String, near: LatLng?): List<Place> {
         if (near == null || merchant.isBlank()) return emptyList()
         for (query in MerchantNames.searchQueries(merchant)) {
-            val matched = api.search(query, near, RADIUS_M)
-                .filter { MerchantNames.matches(merchant, it.name) }
-                .distinctBy { it.id }
+            val found = api.search(query, near, RADIUS_M).distinctBy { it.id }
+            val matched = MerchantNames.pickMatches(merchant, found) { it.name }
             if (matched.isNotEmpty()) return matched.sortedBy { distanceMeters(near, it.latLng) }
         }
         return emptyList()
