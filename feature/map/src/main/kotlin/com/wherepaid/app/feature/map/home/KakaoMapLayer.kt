@@ -115,6 +115,12 @@ class KakaoMapHolder internal constructor() {
     internal var showing: Boolean by mutableStateOf(false)
     internal val pinCache = mutableMapOf<String, PinBitmap>()
 
+    /** 지금까지 만든 핀 레이어 수 ([drawPins]: 핀 하나에 레이어 하나). */
+    internal var pinLayerCount = 0
+
+    /** 핀이 보이는 줌(L3)인지. 새로 그리는 핀 레이어도 이 값을 따른다. */
+    internal var pinsVisible = true
+
     /** 레이어마다 마지막으로 그린 값. 같으면 탭에 돌아와도 다시 그리지 않는다. */
     internal val drawn = mutableMapOf<String, Any?>()
     internal var onPinClick: (MapPin) -> Unit = {}
@@ -191,8 +197,8 @@ fun KakaoMapLayer(
 
     val map = controller.map
     LaunchedEffect(map, pins, selectedPlaceId) {
-        val layer = map?.pinLayer() ?: return@LaunchedEffect
-        holder.redrawIfChanged("pins", Triple(map, pins, selectedPlaceId)) { drawPins(layer, pins, selectedPlaceId, holder, bitmaps) }
+        if (map == null) return@LaunchedEffect
+        holder.redrawIfChanged("pins", Triple(map, pins, selectedPlaceId)) { drawPins(map, pins, selectedPlaceId, holder, bitmaps) }
     }
 
     LaunchedEffect(map, markers) {
@@ -203,7 +209,11 @@ fun KakaoMapLayer(
     // 지역 색칠은 줌 단계·그 달 값이 바뀔 때만 다시 그린다 (고른 구가 바뀔 때는 테두리만)
     val shapes = regionOverlay?.shapes
     val zoom = regionOverlay?.zoom ?: MapZoom.Store
-    LaunchedEffect(map, zoom) { map?.pinLayer()?.setVisible(zoom == MapZoom.Store) }
+    LaunchedEffect(map, zoom) {
+        holder.pinsVisible = zoom == MapZoom.Store
+        if (map == null) return@LaunchedEffect
+        for (i in 0 until holder.pinLayerCount) map.pinLayer(i)?.setVisible(holder.pinsVisible)
+    }
     LaunchedEffect(map, shapes, zoom, regionOverlay?.provinceLevels, regionOverlay?.districtLevels) {
         if (map == null) return@LaunchedEffect
         holder.redrawIfChanged("fills", listOf(map, shapes, zoom, regionOverlay?.provinceLevels, regionOverlay?.districtLevels)) {
@@ -315,9 +325,22 @@ private fun createMapView(context: Context, holder: KakaoMapHolder): MapView = M
     )
 }
 
-private fun drawPins(layer: LabelLayer, pins: List<MapPin>, selectedPlaceId: String?, holder: KakaoMapHolder, bitmaps: MapPinBitmaps) {
-    layer.removeAll()
-    pins.forEach { pin ->
+/**
+ * 핀을 그린다. 카카오맵은 **같은 레이어 안** 라벨끼리 겹치면 순위(rank)가 낮은 쪽을 숨긴다. 그래서 핀을 한 레이어에 두었을 때
+ * 성수역처럼 핀이 모인 곳에서는 느낌표(최고 순위)만 보이고 매장 핀·회색 ? 핀은 크게 확대해야 보였다.
+ * 핀마다 레이어를 따로 두고 레이어끼리는 경쟁하지 않게(None) 해서 겹쳐도 모두 보이게 한다.
+ * 겹치는 순서는 레이어 zOrder로: 순위가 낮은 핀(회색 ?)부터 아래에 깔고 느낌표가 맨 위.
+ */
+private fun drawPins(map: KakaoMap, pins: List<MapPin>, selectedPlaceId: String?, holder: KakaoMapHolder, bitmaps: MapPinBitmaps) {
+    val ordered = pins.sortedBy(::pinRank)
+    // 남는 레이어(지난번보다 핀이 줄었을 때)는 비워 둔다
+    for (i in ordered.size until holder.pinLayerCount) map.pinLayer(i)?.removeAll()
+    holder.pinLayerCount = maxOf(holder.pinLayerCount, ordered.size)
+    ordered.forEachIndexed { index, pin ->
+        val layer = map.pinLayer(index) ?: return
+        layer.removeAll()
+        layer.setZOrder(PIN_Z_ORDER_BASE + index)
+        layer.setVisible(holder.pinsVisible)
         val selected = pin is MapPin.Store && pin.placeId == selectedPlaceId
         val bitmap = holder.pinCache.getOrPut(pin.cacheKey(selected)) {
             when (pin) {
@@ -391,11 +414,12 @@ private fun MapUnavailable(problem: MapProblem, modifier: Modifier = Modifier) {
     }
 }
 
-private fun KakaoMap.pinLayer(): LabelLayer? {
+/** [index]번째 핀 레이어 (핀 하나에 하나, [drawPins]). 다른 레이어·지도 이름표와 경쟁하지 않는다. */
+private fun KakaoMap.pinLayer(index: Int): LabelLayer? {
     val manager = labelManager ?: return null
-    return manager.getLayer(PIN_LAYER_ID) ?: manager.addLayer(
-        LabelLayerOptions.from(PIN_LAYER_ID)
-            // 핀끼리 겹쳐도 숨기지 않는다 (매장 핀은 크기가 금액이라 모두 보여야 한다)
+    val id = "$PIN_LAYER_ID-$index"
+    return manager.getLayer(id) ?: manager.addLayer(
+        LabelLayerOptions.from(id)
             .setCompetitionType(CompetitionType.None)
             .setOrderingType(OrderingType.Rank),
     )
@@ -487,6 +511,9 @@ private fun MapPin.cacheKey(selected: Boolean): String = when (this) {
 private fun LatLng.toKakao(): KakaoLatLng = KakaoLatLng.from(latitude, longitude)
 
 private const val PIN_LAYER_ID = "wherepaid-pins"
+
+/** 핀 레이어 zOrder 시작값 (지역 색칠 이름표 레이어보다 위). */
+private const val PIN_Z_ORDER_BASE = 10_000
 private const val MARKER_LAYER_ID = "wherepaid-markers"
 
 /** 결제가 없을 때 처음 보여 줄 곳: 서울시청. */
