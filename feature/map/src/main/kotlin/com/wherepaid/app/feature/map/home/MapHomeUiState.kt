@@ -118,6 +118,23 @@ fun toMapHomeUiState(
     )
 }
 
+/**
+ * 지도 핀 순위 (카카오맵 라벨 rank). 순위가 낮은 라벨은 지도 기본 이름표(역·건물 등)와 겹치면 멀리서 숨겨져서,
+ * 매장 핀(rank = 금액)과 회색 핀(rank 0)은 크게 확대해야 보였고 느낌표 핀(최대값)만 늘 보였다.
+ * 그래서 모든 핀을 [PIN_RANK_BASE] 위에 두고 그 안에서 느낌표 > 큰 매장 > 작은 매장 > 회색 ? 순으로 겹친다.
+ */
+fun pinRank(pin: MapPin): Long = when (pin) {
+    is MapPin.Ambiguous -> Long.MAX_VALUE
+    is MapPin.Store -> PIN_RANK_BASE + 1 + pin.total.coerceIn(0, MAX_RANKED_TOTAL)
+    is MapPin.Unmatched -> PIN_RANK_BASE
+}
+
+/** 지도 기본 이름표보다 위에 오도록 잡은 핀 순위의 바닥. */
+const val PIN_RANK_BASE: Long = 1_000_000_000_000_000L
+
+/** 순위에 쓰는 매장 합계 상한 (느낌표 핀 순위를 넘지 않게). */
+private const val MAX_RANKED_TOTAL: Long = 1_000_000_000_000L
+
 /** 회색 ? 핀을 찍는 결제: 매칭실패함 중 [기억 안 나요]가 아니고, 위치가 있고, 전액 취소되지 않은 것. */
 internal fun Transaction.showsUnmatchedPin(): Boolean =
     status == PlaceStatus.UNMATCHED &&

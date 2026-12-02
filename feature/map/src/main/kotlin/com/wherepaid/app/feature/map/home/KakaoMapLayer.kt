@@ -332,14 +332,7 @@ private fun drawPins(layer: LabelLayer, pins: List<MapPin>, selectedPlaceId: Str
                 .setStyles(LabelStyles.from(style))
                 .setTag(pin)
                 .setClickable(true)
-                // 큰 핀이 작은 핀 위에, 느낌표 핀은 맨 위에, 회색 ? 핀은 맨 아래에
-                .setRank(
-                    when (pin) {
-                        is MapPin.Store -> pin.total
-                        is MapPin.Ambiguous -> Long.MAX_VALUE
-                        is MapPin.Unmatched -> 0L
-                    },
-                ),
+                .setRank(pinRank(pin)),
         )
     }
 }
