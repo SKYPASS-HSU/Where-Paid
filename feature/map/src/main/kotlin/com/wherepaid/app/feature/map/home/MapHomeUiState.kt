@@ -6,6 +6,7 @@ import com.wherepaid.app.core.model.LatLng
 import com.wherepaid.app.core.model.MonthSummary
 import com.wherepaid.app.core.model.PlaceStatus
 import com.wherepaid.app.core.model.Transaction
+import com.wherepaid.app.core.model.UnmatchedReason
 import java.time.YearMonth
 import kotlin.math.sqrt
 
@@ -49,6 +50,21 @@ sealed interface MapPin {
 
     /** 느낌표 핀: 후보가 2곳 이상인 결제. 결제 위치에 찍는다. */
     data class Ambiguous(val transactionId: String, override val latLng: LatLng) : MapPin
+
+    /**
+     * 장소 못 찾은 핀 (회색 ?): 매칭실패함 결제를 결제 위치(GPS)에 찍는다. 분석서 밖 추가.
+     * [기억 안 나요]로 넘긴 결제, 위치를 못 받은 결제, 매칭 대기는 찍지 않는다. 누르면 작은 정보 시트.
+     */
+    data class Unmatched(
+        val transactionId: String,
+        override val latLng: LatLng,
+        /** 알림의 가맹점명 */
+        val merchant: String,
+        /** "12,000원" (취소 반영) */
+        val amount: String,
+        /** 결제 시각 epoch millis. 시트가 "10.11 (토) 14:32"로 쓴다. */
+        val paidAt: Long,
+    ) : MapPin
 }
 
 /** 배너는 한 번에 하나만, 이 순서로 (위가 우선). */
@@ -85,12 +101,15 @@ fun toMapHomeUiState(
     val ambiguousPins = monthTransactions
         .filter { it.status == PlaceStatus.AMBIGUOUS && it.location != null }
         .map { MapPin.Ambiguous(it.id, it.location!!) }
+    val unmatchedPins = monthTransactions
+        .filter { it.showsUnmatchedPin() }
+        .map { MapPin.Unmatched(it.id, it.location!!, it.merchantRaw, formatWon(it.netAmount), it.paidAt) }
     return MapHomeUiState(
         month = month,
         loading = false,
         offlineTotal = formatWon(summary.offlineTotal),
         onlineTotal = summary.onlineTotal.takeIf { it > 0 }?.let(::formatWon),
-        pins = storePins + ambiguousPins,
+        pins = storePins + ambiguousPins + unmatchedPins,
         needsPlaceCount = needsPlaceCount,
         banner = bannerFor(signals),
         arrivedReport = signals.arrivedReport,
@@ -99,6 +118,13 @@ fun toMapHomeUiState(
         regions = RegionSummary.of(monthTransactions),
     )
 }
+
+/** 회색 ? 핀을 찍는 결제: 매칭실패함 중 [기억 안 나요]가 아니고, 위치가 있고, 전액 취소되지 않은 것. */
+internal fun Transaction.showsUnmatchedPin(): Boolean =
+    status == PlaceStatus.UNMATCHED &&
+        unmatchedReason != UnmatchedReason.FORGOTTEN &&
+        location != null &&
+        netAmount > 0
 
 fun bannerFor(signals: MapSignals): MapBannerKind? = when {
     !signals.autoRecordEnabled -> MapBannerKind.AutoRecordOff

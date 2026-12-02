@@ -79,6 +79,6 @@ data class WherePaidTypography(
     val pinAmountLarge: TextStyle = style(15.sp, FontWeight.Bold, lineHeight = 1.3f),
     /** 작은 매장 핀 안 금액 ("1만") */
     val pinAmountSmall: TextStyle = style(12.sp, FontWeight.Bold, lineHeight = 1.3f),
-    /** 느낌표 핀의 ! (시안 ExtraBold 17을 Bold로) */
+    /** 느낌표 핀의 !, 장소 못 찾은 핀의 ? (시안 ExtraBold 17을 Bold로) */
     val pinMark: TextStyle = style(17.sp, FontWeight.Bold, lineHeight = 1.3f),
 )
