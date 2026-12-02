@@ -105,4 +105,24 @@ class KakaoPlaceResolverTest {
         assertTrue(KakaoPlaceResolver(api).search("  ", here).isEmpty())
         assertTrue(api.calls.isEmpty())
     }
+
+    @Test
+    fun `괄호 안 지점명까지 맞는 매장이 있으면 그곳만`() = runTest {
+        val api = FakeSearch(
+            mapOf(
+                "스타벅스" to listOf(place("1", "스타벅스 다른점", 30.0), place("2", "스타벅스 샘플점", 90.0)),
+            ),
+        )
+        val result = KakaoPlaceResolver(api).resolve("스타벅스(샘플점)", here)
+
+        assertEquals(listOf("2"), result.map { it.id })
+    }
+
+    @Test
+    fun `뒤에 영문 괄호가 붙은 가맹점명도 찾는다`() = runTest {
+        val api = FakeSearch(mapOf("공차샘플점" to listOf(place("4", "공차 샘플점", 50.0))))
+        val result = KakaoPlaceResolver(api).resolve("공차샘플점(GONGCHA)", here)
+
+        assertEquals(listOf("4"), result.map { it.id })
+    }
 }
