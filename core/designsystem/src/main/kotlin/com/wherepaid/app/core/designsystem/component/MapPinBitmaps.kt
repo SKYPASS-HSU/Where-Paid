@@ -59,6 +59,22 @@ class MapPinBitmaps(
         labelShadow = false,
     )
 
+    /**
+     * 장소 못 찾은 핀: 회색 원 26 + "?", 이름표 없음. 매장을 못 찾은 결제를 결제 위치(GPS)에 찍는다.
+     * 매장 핀·느낌표 핀보다 작고 흐리게 그려 지도의 주인공이 되지 않게 한다 (시안 밖 추가).
+     */
+    fun unmatchedPin(): PinBitmap = pin(
+        diameterDp = UNMATCHED_DIAMETER_DP,
+        fill = colors.textHint,
+        border = colors.background,
+        centerText = "?",
+        centerStyle = type.pinMarkSmall,
+        label = null,
+        labelFill = colors.background,
+        labelText = colors.textSecondary,
+        labelShadow = false,
+    )
+
     /** 내 위치 점: 파란 점 + 흰 테두리 + 옅은 파란 원. 지도 좌표가 점 가운데에 온다. */
     fun myLocationDot(): PinBitmap {
         val halo = px(MY_LOCATION_HALO_DP) / 2
@@ -124,7 +140,7 @@ class MapPinBitmaps(
         border: Color,
         centerText: String,
         centerStyle: TextStyle,
-        label: String,
+        label: String?,
         labelFill: Color,
         labelText: Color,
         labelShadow: Boolean,
@@ -132,10 +148,10 @@ class MapPinBitmaps(
         val shadowPad = px(8f) // 그림자가 잘리지 않게
         val diameter = px(diameterDp)
         val labelPaint = textPaint(type.label11, semibold, labelText)
-        val labelWidth = labelPaint.measureText(label) + px(8f) * 2
-        val labelHeight = textHeight(labelPaint) + px(3f) * 2
+        val labelWidth = label?.let { labelPaint.measureText(it) + px(8f) * 2 } ?: 0f
+        val labelHeight = if (label == null) 0f else textHeight(labelPaint) + px(3f) * 2
         val width = max(diameter, labelWidth) + shadowPad * 2
-        val height = shadowPad + diameter + px(4f) + labelHeight + shadowPad
+        val height = shadowPad + diameter + (if (label == null) 0f else px(4f) + labelHeight) + shadowPad
         val bitmap = Bitmap.createBitmap(ceil(width).toInt(), ceil(height).toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val cx = width / 2
@@ -149,6 +165,8 @@ class MapPinBitmaps(
         canvas.drawCircle(cx, cy, diameter / 2, circle)
         canvas.drawCircle(cx, cy, diameter / 2 - px(3f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() })
         drawCentered(canvas, centerText, textPaint(centerStyle, bold, Color.White), cx, cy)
+
+        if (label == null) return PinBitmap(bitmap, anchorY = cy / height)
 
         // 이름표
         val top = shadowPad + diameter + px(4f)
@@ -204,6 +222,7 @@ class MapPinBitmaps(
     companion object {
         const val AMBIGUOUS_DIAMETER_DP = 34f
         const val SEARCHED_DIAMETER_DP = 30f
+        const val UNMATCHED_DIAMETER_DP = 26f
         const val MY_LOCATION_HALO_DP = 44f
         const val LARGE_TEXT_MIN_DIAMETER_DP = 56f
     }

@@ -310,6 +310,7 @@ private fun drawPins(layer: LabelLayer, pins: List<MapPin>, selectedPlaceId: Str
             when (pin) {
                 is MapPin.Store -> bitmaps.storePin(pin.amount, pin.name, pin.diameterDp, selected)
                 is MapPin.Ambiguous -> bitmaps.ambiguousPin()
+                is MapPin.Unmatched -> bitmaps.unmatchedPin()
             }
         }
         val style = LabelStyle.from(bitmap.bitmap).setAnchorPoint(0.5f, bitmap.anchorY).setApplyDpScale(false)
@@ -318,8 +319,14 @@ private fun drawPins(layer: LabelLayer, pins: List<MapPin>, selectedPlaceId: Str
                 .setStyles(LabelStyles.from(style))
                 .setTag(pin)
                 .setClickable(true)
-                // 큰 핀이 작은 핀 위에, 느낌표 핀은 맨 위에
-                .setRank(if (pin is MapPin.Store) pin.total else Long.MAX_VALUE),
+                // 큰 핀이 작은 핀 위에, 느낌표 핀은 맨 위에, 회색 ? 핀은 맨 아래에
+                .setRank(
+                    when (pin) {
+                        is MapPin.Store -> pin.total
+                        is MapPin.Ambiguous -> Long.MAX_VALUE
+                        is MapPin.Unmatched -> 0L
+                    },
+                ),
         )
     }
 }
@@ -468,6 +475,7 @@ private const val REGION_LABEL_LAYER_ID = "wherepaid-region-labels"
 private fun MapPin.cacheKey(selected: Boolean): String = when (this) {
     is MapPin.Store -> "store|$amount|$name|$diameterDp|$selected"
     is MapPin.Ambiguous -> "ambiguous"
+    is MapPin.Unmatched -> "unmatched"
 }
 
 private fun LatLng.toKakao(): KakaoLatLng = KakaoLatLng.from(latitude, longitude)

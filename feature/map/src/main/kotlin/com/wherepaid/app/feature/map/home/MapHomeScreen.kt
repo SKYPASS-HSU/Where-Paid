@@ -82,7 +82,7 @@ import java.time.YearMonth
  * S-02 지도 홈 (탭 1). 저장소·신호와 연결된 진입점.
  *
  * @param onOpenCandidates 느낌표 핀 → S-04 후보 고르기 (결제 id). 매장 핀의 S-03 핀 상세는 이 화면이 직접 띄운다.
- * @param onChangePlace 핀 상세의 [장소 변경] → S-06 매장 찾기 (결제 id)
+ * @param onChangePlace 핀 상세의 [장소 변경], 회색 ? 핀 시트의 [매장 찾기] → S-06 매장 찾기 (결제 id)
  * @param onOpenOnline 카드의 "지도에 없어요 ›" → S-07 온라인 결제
  * @param onOpenPlaceCheck "장소 확인이 필요한 결제" 칩 → 탭 2
  * @param onBannerAction 배너 오른쪽 버튼 (켜기 / 설정 / 보기)
@@ -118,6 +118,7 @@ fun MapHomeRoute(
     // 빈 상태 카드(60:7)를 ✕로 닫으면 그 달에는 다시 띄우지 않는다. 달을 바꾸면 다시 보인다.
     var emptyCardClosed by rememberSaveable(state.month) { mutableStateOf(false) }
     var selectedPlaceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedUnmatchedId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // 줌 L1·L2 (개발 참고 §1): 줌 단계는 카메라 줌 레벨로만 정한다.
     val context = LocalContext.current
@@ -170,6 +171,7 @@ fun MapHomeRoute(
                     when (pin) {
                         is MapPin.Store -> selectedPlaceId = pin.placeId
                         is MapPin.Ambiguous -> onOpenCandidates(pin.transactionId)
+                        is MapPin.Unmatched -> selectedUnmatchedId = pin.transactionId
                     }
                 },
                 modifier = mapModifier,
@@ -214,6 +216,23 @@ fun MapHomeRoute(
             },
             onDismiss = { selectedPlaceId = null },
         )
+    }
+
+    // 회색 ? 핀 시트. 매장을 정해 핀이 사라지면(다른 상태가 되면) 같이 닫힌다.
+    selectedUnmatchedId?.let { id ->
+        val pin = state.pins.firstOrNull { it is MapPin.Unmatched && it.transactionId == id } as? MapPin.Unmatched
+        if (pin == null) {
+            LaunchedEffect(id) { selectedUnmatchedId = null }
+        } else {
+            UnmatchedPinSheet(
+                pin = pin,
+                onFindPlace = {
+                    selectedUnmatchedId = null
+                    onChangePlace(pin.transactionId)
+                },
+                onDismiss = { selectedUnmatchedId = null },
+            )
+        }
     }
 }
 

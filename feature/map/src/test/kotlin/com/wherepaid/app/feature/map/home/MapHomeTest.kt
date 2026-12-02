@@ -1,8 +1,10 @@
 package com.wherepaid.app.feature.map.home
 
+import com.wherepaid.app.core.model.Cancellation
 import com.wherepaid.app.core.model.LocationFailure
 import com.wherepaid.app.core.model.LocationResult
 import com.wherepaid.app.core.model.PlaceStatus
+import com.wherepaid.app.core.model.UnmatchedReason
 import com.wherepaid.app.core.model.fake.FakeLocationProvider
 import com.wherepaid.app.core.model.fake.FakePlaceResolver
 import com.wherepaid.app.core.model.fake.FakeTransactionRepository
@@ -76,6 +78,32 @@ class MapHomeTest {
         assertEquals(sample.count { it.status == PlaceStatus.AMBIGUOUS }, state.pins.count { it is MapPin.Ambiguous })
         assertEquals(6, state.needsPlaceCount)
         assertFalse(state.isEmpty)
+    }
+
+    @Test
+    fun `매장 못 찾은 결제는 결제 위치에 회색 핀`() {
+        val pins = toMapHomeUiState(month, sample, 0, MapSignals()).pins.filterIsInstance<MapPin.Unmatched>()
+        val hong = sample.first { it.merchantRaw == "홍길동상회" }
+
+        val pin = pins.first { it.transactionId == hong.id }
+        assertEquals(hong.location, pin.latLng)
+        assertEquals("홍길동상회", pin.merchant)
+        assertEquals("12,000원", pin.amount)
+        // 위치를 못 받은 결제, 매칭 대기는 찍지 않는다
+        assertFalse(pins.any { it.merchant == "(주)케이에프씨코리" })
+        assertFalse(pins.any { it.merchant == "씨유 영등포아크로타" })
+        assertEquals(sample.count { it.showsUnmatchedPin() }, pins.size)
+    }
+
+    @Test
+    fun `기억 안 나요로 넘긴 결제와 전액 취소된 결제는 회색 핀이 없다`() {
+        val hong = sample.first { it.merchantRaw == "홍길동상회" }
+        val forgotten = hong.copy(unmatchedReason = UnmatchedReason.FORGOTTEN)
+        val canceled = hong.copy(cancellations = listOf(Cancellation(hong.amount, hong.paidAt + 1)))
+
+        assertFalse(forgotten.showsUnmatchedPin())
+        assertFalse(canceled.showsUnmatchedPin())
+        assertTrue(hong.showsUnmatchedPin())
     }
 
     @Test
