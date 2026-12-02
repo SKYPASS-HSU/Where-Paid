@@ -17,6 +17,9 @@ object MerchantNames {
     val ALIASES: Map<String, String> = mapOf(
         "(주)케이에프씨코리아" to "KFC",
         "(주)케이에프씨코리" to "KFC",
+        // 실결제 알림은 "씨유(CU)○○○"처럼 한글 브랜드 뒤에 영문 브랜드를 괄호로 붙여 온다.
+        // "씨유"만 바꾸면 "CUCU○○○"가 되어 장소명과 맞지 않으므로 괄호까지 한 별칭으로 먼저 바꾼다 (긴 별칭 우선).
+        "씨유(CU)" to "CU",
         "씨유" to "CU",
         "지에스25" to "GS25",
     )
@@ -74,12 +77,22 @@ object MerchantNames {
     }
 
     /**
-     * 카카오에 보낼 검색어 후보 (앞에서부터 시도). 전체 이름으로 못 찾으면 첫 단어(브랜드)로 다시 찾는다.
+     * 카카오에 보낼 검색어 후보 (앞에서부터 시도). 전체 이름으로 못 찾으면 첫 단어(브랜드), 그다음 별칭 브랜드로 다시 찾는다.
      * 잘린 지점명("영등포아크로타")은 카카오 키워드 검색에 안 걸리기 때문이다. 결과는 어느 쪽이든 [matches]로 거른다.
      */
     fun searchQueries(merchant: String): List<String> {
         val alias = aliasOf(merchant)
         val brand = merchant.trim().split(Regex("""\s+""")).firstOrNull()?.let(::aliasOf)
-        return listOfNotNull(alias, brand).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        // 띄어쓰기 없이 붙어 온 이름("씨유(CU)○○○")은 첫 단어가 곧 전체라, 별칭 브랜드("CU")로도 한 번 더 찾는다.
+        return listOfNotNull(alias, brand, aliasBrand(merchant)).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
+
+    /** 별칭사전에 걸린 브랜드 이름 ("CU"). 걸리지 않으면 null. */
+    private fun aliasBrand(merchant: String): String? {
+        val normalized = normalize(merchant.trim())
+        return ALIASES.entries
+            .sortedByDescending { normalize(it.key).length }
+            .firstOrNull { (from, _) -> normalize(from).let { it.isNotEmpty() && normalized.startsWith(it) } }
+            ?.value
     }
 }
